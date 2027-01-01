@@ -5,9 +5,9 @@
 **Universal Open-Data Adapter** for Python: discover what an open-data source offers, profile a
 sample deterministically, infer a typed structure, detect drift against a stored baseline and emit
 schemas. First-class support for the feeds generic ETL tools neglect: OGC **WFS**, OpenStreetMap via
-**Overpass**, **GTFS** timetables, and the CSV/Excel/JSON/GeoJSON files of data portals, including
-statistics tables that have to be joined to area polygons, with CRS, geometry and bounding-box
-awareness built in.
+**Overpass**, **GTFS** timetables, **GeoTIFF** rasters of modelled surfaces, and the
+CSV/Excel/JSON/GeoJSON files of data portals, including statistics tables that have to be joined to
+area polygons, with CRS, geometry and bounding-box awareness built in.
 
 ```bash
 pip install "opdat-schema[cli]"            # pure-Python core: pydantic, httpx, tenacity
@@ -66,20 +66,23 @@ connector.download(Path("data/raw/noise.geojson"))  # paged, complete or an expl
 ## What it does
 
 ```
-connectors (I/O)            core (pure computation)                    emitters
-─────────────────           ───────────────────────────────────────    ──────────────────
-WfsConnector     discover   profile(RawDataset)  → DatasetProfile      JsonSchemaEmitter
-OverpassConnector declared  analyze(profile, declared) → InferredStructure   ManifestEmitter
-TabularConnector fetch_sample diff(baseline, current) → SchemaDiff
-                 download
+connectors (I/O)                       core (pure computation)                          emitters
+───────────────────────────────────    ─────────────────────────────────────────────    ───────────────────
+WfsConnector             discover      profile(RawDataset) → DatasetProfile             JsonSchemaEmitter
+OverpassConnector        declared      analyze(profile, declared) → InferredStructure   TableSchemaEmitter
+TabularConnector         fetch_sample  diff(baseline, current) → SchemaDiff             ManifestEmitter
+JoinedConnector          download                                                       PanderaEmitter
+GtfsDeparturesConnector                                                                 PydanticCodeEmitter
+RasterConnector
 ```
 
 1. **Discover**: GetCapabilities (layers, CRS, output formats, paging constraints, `CountDefault`),
    a one-feature probe for the feature count; for Overpass the generated query and categories; for
-   files the format and row count.
+   files the format and row count; for local GTFS feeds and rasters the stop count or the grid.
 2. **Declared**: DescribeFeatureType parsed with the standard library, keeping `xsd:documentation`,
    `nillable` and `minOccurs`, so provider field descriptions travel with the structure.
-3. **Sample**: `count=N` GetFeature, `out center tags N`, or the first N rows of a file.
+3. **Sample**: `count=N` GetFeature, `out center tags N`, the first N rows of a file or N stops of a
+   GTFS feed, or N cells spread evenly over a raster.
 4. **Profile**: types, null ratios, cardinality, patterns (ISO dates, decimal commas, leading
    zeros, UUIDs, URLs), sample statistics, and for geometries CRS, type counts, empties, validity,
    bounds and a plausibility check (degrees in a projected CRS and vice versa).

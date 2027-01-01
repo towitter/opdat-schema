@@ -1,7 +1,7 @@
 [project]
 name = "opdat-schema"
 version = "0.4.0"
-description = "Discover, profile, structure and drift-check open (geo)data sources: WFS, Overpass, GTFS, CSV, Excel, GeoJSON, Parquet"
+description = "Discover, profile, structure and drift-check open (geo)data sources: WFS, Overpass, GTFS, GeoTIFF, CSV, Excel, GeoJSON, Parquet"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
