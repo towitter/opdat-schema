@@ -1,0 +1,75 @@
+[project]
+name = "odadapter"
+version = "0.1.0"
+description = "Universal Open-Data Adapter: discover, profile, structure and drift-check open (geo)data sources"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Tobias Witter" }]
+keywords = ["open-data", "wfs", "overpass", "openstreetmap", "geospatial", "profiling", "schema", "drift"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: GIS",
+    "Typing :: Typed",
+]
+dependencies = [
+    "httpx>=0.27",
+    "pydantic>=2.7",
+    "tenacity>=8.2",
+]
+
+[project.optional-dependencies]
+geo = [
+    "geopandas>=1.0",
+    "pyogrio>=0.9",
+    "pyproj>=3.6",
+    "shapely>=2.0",
+]
+cli = [
+    "typer>=0.12",
+]
+
+[project.scripts]
+odadapter = "odadapter.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/odadapter"]
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.100",
+    "mypy>=1.10",
+    "pytest>=8.0",
+    "respx>=0.21",
+    "ruff>=0.5",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+packages = ["odadapter"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["geopandas.*", "pyogrio.*", "shapely.*", "pyproj.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

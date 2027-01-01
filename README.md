@@ -1,0 +1,167 @@
+# odadapter
+
+**Universal Open-Data Adapter** for Python: discover what an open-data source offers, profile a
+sample deterministically, infer a typed structure, detect drift against a stored baseline and emit
+schemas. First-class support for the feeds generic ETL tools neglect: OGC **WFS**, OpenStreetMap via
+**Overpass**, and plain CSV/JSON/GeoJSON files from data portals, with CRS, geometry and
+bounding-box awareness built in.
+
+```bash
+pip install "odadapter[cli]"            # pure-Python core: pydantic, httpx, tenacity
+pip install "odadapter[geo,cli]"        # + shapely, pyproj, pyogrio, geopandas for geometry validity and GeoDataFrames
+```
+
+## Sixty-second demo
+
+```bash
+odadapter discover https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022
+odadapter integrate https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022 \
+    --layer ua_stratlaerm_2022:aa_fp_gesamt2022 --emit json-schema --emit manifest --out out/
+```
+
+```
+stage       seconds        rows  note
+discover      0.532   3,799,746
+declared      0.028          12  declared schema
+sample        0.247         500
+profile       0.008          11
+analyze       0.000          12
+total         0.815
+12 fields; geometry point; CRS EPSG:25833 (projected); ~3799746 rows; keys: importid
+  importid                integer  identifier required  Schlüssel
+  str_den                 number   measure    nullable  Lärmindex L_DEN (Tag/Abend/Nacht) des Straßenverkehrs in dB(A)
+  ...
+wrote out/ua_stratlaerm_2022_aa_fp_gesamt2022.structure.json
+```
+
+The structure file is the **baseline**. Commit it, and every later run reports what changed:
+
+```bash
+odadapter integrate <url> --layer <layer> --baseline out/<layer>.structure.json --strict
+# exit 2 and "BREAKING: str_den: type number → string" when the provider changes the feed
+```
+
+From Python:
+
+```python
+from pathlib import Path
+from odadapter import WfsConnector, integrate, check
+
+connector = WfsConnector("https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022", "ua_stratlaerm_2022:aa_fp_gesamt2022")
+result = integrate(connector, baseline=Path("baseline.structure.json"))
+check(result)  # raises SchemaDriftError on breaking drift
+result.structure.fields  # typed fields, nullability, roles, provider documentation
+result.profile.spatial  # CRS, geometry types, validity, bounds, plausibility
+result.report.stages  # seconds, rows and bytes per stage
+connector.download(Path("data/raw/noise.geojson"))  # paged, complete or an explicit TruncatedResponseError
+```
+
+## What it does
+
+```
+connectors (I/O)            core (pure computation)                    emitters
+─────────────────           ───────────────────────────────────────    ──────────────────
+WfsConnector     discover   profile(RawDataset)  → DatasetProfile      JsonSchemaEmitter
+OverpassConnector declared  analyze(profile, declared) → InferredStructure   ManifestEmitter
+TabularConnector fetch_sample diff(baseline, current) → SchemaDiff
+                 download
+```
+
+1. **Discover**: GetCapabilities (layers, CRS, output formats, paging constraints, `CountDefault`),
+   a one-feature probe for the feature count; for Overpass the generated query and categories; for
+   files the format and row count.
+2. **Declared**: DescribeFeatureType parsed with the standard library, keeping `xsd:documentation`,
+   `nillable` and `minOccurs`, so provider field descriptions travel with the structure.
+3. **Sample**: `count=N` GetFeature, `out center tags N`, or the first N rows of a file.
+4. **Profile**: types, null ratios, cardinality, patterns (ISO dates, decimal commas, leading
+   zeros, UUIDs, URLs), sample statistics, and for geometries CRS, type counts, empties, validity,
+   bounds and a plausibility check (degrees in a projected CRS and vice versa).
+5. **Analyze**: declared schema wins for type, nullability and description; observation fills roles
+   (identifier, measure, category, text, timestamp, geometry), enums and primary-key candidates.
+6. **Diff**: name-keyed comparison with a stable severity table (below).
+7. **Emit**: JSON Schema 2020-12 or a JSON source manifest for your own catalog.
+
+### Guarantees
+
+- **Deterministic**: the same rows in any order produce the same profile fingerprint; the structure
+  fingerprint covers structure only (never sample statistics), so re-sampling an unsorted WFS layer
+  does not trigger drift.
+- **Complete or loud**: WFS downloads follow the server's `next` links, fall back to
+  `count`/`startIndex` paging and stop only when `numberReturned` adds up to `numberMatched`.
+  A silently truncated response raises `TruncatedResponseError` instead of pretending to be complete.
+- **Query and parser cannot drift apart**: Overpass categories are declared once as `TagRule`s that
+  generate the query *and* classify the downloaded elements.
+- **Zero-bloat core**: profiling runs on samples in pure Python. Geometry validity, GeoDataFrames
+  and `pyproj` CRS knowledge live in the `[geo]` extra; without it the profiler still reports
+  geometry types, bounds and plausibility from GeoJSON.
+
+### Drift severities
+
+| Change | Severity |
+| --- | --- |
+| field removed; type change other than integer→number; CRS change; geometry family change | breaking |
+| required→nullable; typed→null (sample flicker); category value removed; row count beyond ±50 %; CRS no longer reported; geometry appeared/disappeared | warning |
+| field added; nullable→required; integer→number; null→typed; description, role or order change; new category value | info |
+
+CRS identifiers are normalised first (`urn:ogc:def:crs:EPSG::25833`,
+`http://www.opengis.net/def/crs/EPSG/0/25833` and `EPSG:25833` are the same).
+
+## Connectors
+
+| Connector | Discovery | Declared schema | Sample | Download |
+| --- | --- | --- | --- | --- |
+| `WfsConnector(url, type_name, version="2.0.0", page_size=None)` | GetCapabilities + count probe | DescribeFeatureType XSD | GetFeature `count=N` | paged GeoJSON, `next` links, truncation detection, `.meta.json` sidecar |
+| `OverpassConnector(url, area, categories, keep_tags=("name",))` | categories and generated query | fixed columns + kept tags | `out center tags N` | one JSON file |
+| `TabularConnector(location, format=None, encoding=None, delimiter=None)` | format, row count for local files | none | first N rows; delimiter sniffing, UTF-8/cp1252 fallback | copy or HTTP download |
+| `odadapter.testing.InMemoryConnector(rows, geometries=...)` | in memory | optional | rows | GeoJSON/JSON file |
+
+All connectors take `http=HttpOptions(timeout, user_agent, retries)`; pass your own User-Agent,
+public APIs expect one. `odadapter.geo.read_frames(connector, path)` (extra `[geo]`) yields the
+downloaded data as GeoDataFrame chunks whatever the raw format.
+
+Implement the `SourceConnector` protocol (`source`, `raw_format`, `discover`, `declared`,
+`fetch_sample`, `download`, `raw_paths`) to add a source type; `SchemaEmitter` to add an output
+format; `SemanticEnricher` to plug in a renamer or describer (an LLM-based enricher is a planned
+plug-in, not a core dependency).
+
+## How it compares
+
+| | odadapter | frictionless-py | dlt | OWSLib | ydata-profiling |
+| --- | --- | --- | --- | --- | --- |
+| WFS discovery + DescribeFeatureType with documentation | yes | no | no | client only, drops documentation | no |
+| Overpass/OSM with declarative categories | yes | no | no | no | no |
+| Spatial profiling (CRS, validity, bounds, plausibility) | yes | no | no | no | no |
+| Paging that refuses silent truncation | yes | n/a | n/a | manual | n/a |
+| Drift classification against a committed baseline | yes | no (validate only) | schema contracts at load time | no | no |
+| Footprint of the core | pydantic, httpx, tenacity | large | large (loading framework) | lxml, requests, ... | pandas stack |
+
+See `docs/competitive-landscape.md` in the repository for sources and details.
+
+## Roadmap
+
+CKAN and OGC API Features connectors; GeoPackage/Parquet/Shapefile in the tabular connector;
+Pandera and Pydantic-model emitters; a `SemanticEnricher` implementation for cryptic provider
+field names; HTTP conditional requests (ETag/Last-Modified) for refresh runs.
+
+## Development
+
+```bash
+uv sync --all-groups                                   # from the repository root (uv workspace)
+uv run pytest packages/odadapter
+uv run mypy --strict --config-file packages/odadapter/pyproject.toml packages/odadapter/src
+uv build --package odadapter
+```
+
+Tests never touch the network: connector tests replay recorded responses with `respx`; the
+profiler, analyzer and drift engine have property-based tests with `hypothesis`.
+
+### Licence
+
+MIT (see `LICENSE`). The Berlin scorer that uses this package has its own, separate licence.
+
+### Releasing
+
+Tag `odadapter-vX.Y.Z` on `main`. The `odadapter-release` workflow builds the distribution and
+publishes it with PyPI trusted publishing (no API token). One-time setup on PyPI: create the
+project, then under *Publishing* add the GitHub repository, workflow `odadapter-release.yml`,
+environment `pypi`. Versions follow semantic versioning; bump `version` in `pyproject.toml` first.
