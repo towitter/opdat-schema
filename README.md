@@ -119,8 +119,20 @@ CRS identifiers are normalised first (`urn:ogc:def:crs:EPSG::25833`,
 | --- | --- | --- | --- | --- |
 | `WfsConnector(url, type_name, version="2.0.0", page_size=None)` | GetCapabilities + count probe | DescribeFeatureType XSD | GetFeature `count=N` | paged GeoJSON, `next` links, truncation detection, `.meta.json` sidecar |
 | `OverpassConnector(url, area, categories, keep_tags=("name",))` | categories and generated query | fixed columns + kept tags | `out center tags N` | one JSON file |
-| `TabularConnector(location, format=None, encoding=None, delimiter=None)` | format, row count for local files | none | first N rows; delimiter sniffing, UTF-8/cp1252 fallback; Parquet and GeoParquet (WKB, PROJJSON CRS) with `[arrow]` | copy or HTTP download |
+| `TabularConnector(location, format=None, encoding=None, delimiter=None, member=None, decimal=None, point_columns=None, crs=None)` | format, row count for local files | none | first N rows; delimiter sniffing, UTF-8/cp1252 fallback; Parquet and GeoParquet (WKB, PROJJSON CRS) with `[arrow]` | copy or HTTP download |
 | `opdat_schema.testing.InMemoryConnector(rows, geometries=...)` | in memory | optional | rows | GeoJSON/JSON file |
+
+Data-portal files often come zipped, with decimal commas and with coordinates in two columns
+(German accident atlases, GTFS feeds). The tabular connector handles all three declaratively:
+
+```python
+TabularConnector(
+    "https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/Unfallorte2024_EPSG25832_CSV.zip",
+    member="csv/Unfallorte2024_LinRef.csv",   # the file inside the archive (the zip itself is what gets downloaded)
+    decimal=",",                               # "13,4635" -> 13.4635; values with thousands separators are left alone
+    point_columns=("XGCSWGS84", "YGCSWGS84"),  # x, y columns become point geometries; crs= defaults to OGC:CRS84
+)
+```
 
 All connectors take `http=HttpOptions(timeout, user_agent, retries)`; pass your own User-Agent,
 public APIs expect one. `opdat_schema.geo.read_frames(connector, path)` (extra `[geo]`) yields the

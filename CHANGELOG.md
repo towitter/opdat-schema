@@ -3,6 +3,19 @@
 All notable changes to `opdat-schema` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning.
 
+## [0.2.0] - 2027-01-01
+
+### Added
+- `TabularConnector(member=...)` reads one file inside a zip archive (local or remote); the archive
+  is what gets downloaded and the member is read from it, so GTFS feeds and zipped CSV exports need
+  no unpacking step.
+- `TabularConnector(decimal=",")` converts decimal-comma values to numbers.
+- `TabularConnector(point_columns=("lon", "lat"), crs=...)` builds point geometries from two
+  coordinate columns (default CRS `OGC:CRS84`), so plain CSV files profile, validate and load as
+  geodata. `opdat_schema.geo.read_frames` yields them as GeoDataFrames with that CRS.
+- CLI: `--member`, `--decimal`, `--point-columns x,y` and `--crs` on `discover` and `integrate`;
+  `.zip` locations are recognised as tabular.
+
 ## [0.1.0] - 2027-01-01
 
 First public release, extracted from the Micro-Location-Scorer repository where it was developed

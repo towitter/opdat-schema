@@ -50,7 +50,9 @@ Responsible for protocols, retries, paging and sampling.
 - **Overpass**: encapsulates the query generation from declarative `TagRule`s, classification of
   the elements with the same rules, and normalisation to rows (`osm_type`, `osm_id`, `category`,
   `lat`, `lon`, kept tags).
-- **Tabular**: local or remote CSV (delimiter sniffing, UTF-8 then cp1252), JSON arrays, GeoJSON.
+- **Tabular**: local or remote CSV (delimiter sniffing, UTF-8 then cp1252), JSON arrays, GeoJSON,
+  Parquet; optionally one member of a zip archive, decimal-comma numbers and point geometries
+  built from two coordinate columns.
 
 Downloads are conditional: validators (ETag/Last-Modified) of the previous download are stored
 in a `.http.json` sidecar and a 304 keeps the files; `Retry-After` is honoured on 429/503.

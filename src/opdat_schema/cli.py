@@ -25,6 +25,12 @@ CategoryOption = Annotated[
 AreaOption = Annotated[str | None, typer.Option("--area", help='Overpass area clause, e.g. area["name"="Berlin"]')]
 TimeoutOption = Annotated[float, typer.Option("--timeout", help="HTTP timeout in seconds")]
 UserAgentOption = Annotated[str | None, typer.Option("--user-agent", help="User-Agent header")]
+MemberOption = Annotated[str | None, typer.Option("--member", help="file inside a zip archive, e.g. csv/rows.csv")]
+DecimalOption = Annotated[str | None, typer.Option("--decimal", help="decimal mark of a CSV file, e.g. ','")]
+PointColumnsOption = Annotated[
+    str | None, typer.Option("--point-columns", help="x,y (lon,lat) columns to turn into point geometries")
+]
+CrsOption = Annotated[str | None, typer.Option("--crs", help="CRS of --point-columns (default OGC:CRS84)")]
 
 
 def build_connector(
@@ -35,15 +41,25 @@ def build_connector(
     area: str | None,
     timeout: float,
     user_agent: str | None,
+    member: str | None = None,
+    decimal: str | None = None,
+    point_columns: str | None = None,
+    crs: str | None = None,
 ) -> SourceConnector:
     http = HttpOptions(timeout=timeout, user_agent=user_agent) if user_agent else HttpOptions(timeout=timeout)
     resolved = kind or (
-        "overpass" if "overpass" in location.lower() else "tabular" if _looks_tabular(location) else "wfs"
+        "overpass" if "overpass" in location.lower() else "tabular" if _looks_tabular(location, member) else "wfs"
     )
     if resolved == "wfs":
         return WfsConnector(location, layer, http=http)
     if resolved == "tabular":
-        return TabularConnector(location, http=http)
+        columns: tuple[str, str] | None = None
+        if point_columns:
+            parts = tuple(part.strip() for part in point_columns.split(","))
+            if len(parts) != 2:
+                raise typer.BadParameter("--point-columns must be two column names: x,y")
+            columns = (parts[0], parts[1])
+        return TabularConnector(location, member=member, decimal=decimal, point_columns=columns, crs=crs, http=http)
     if resolved == "overpass":
         if not categories or not area:
             raise typer.BadParameter("Overpass needs --area and at least one --category name=key:value")
@@ -63,9 +79,13 @@ def build_connector(
     raise typer.BadParameter(f"unknown kind {resolved!r}")
 
 
-def _looks_tabular(location: str) -> bool:
+def _looks_tabular(location: str, member: str | None = None) -> bool:
     lowered = location.split("?")[0].lower()
-    return Path(location).is_file() or lowered.endswith((".csv", ".tsv", ".txt", ".json", ".geojson", ".parquet"))
+    return (
+        member is not None
+        or Path(location).is_file()
+        or lowered.endswith((".csv", ".tsv", ".txt", ".json", ".geojson", ".parquet", ".zip"))
+    )
 
 
 def _timing_table(result: pipeline.IntegrationResult) -> str:
@@ -102,9 +122,15 @@ def discover(
     area: AreaOption = None,
     timeout: TimeoutOption = 60.0,
     user_agent: UserAgentOption = None,
+    member: MemberOption = None,
+    decimal: DecimalOption = None,
+    point_columns: PointColumnsOption = None,
+    crs: CrsOption = None,
 ) -> None:
     """List what a source offers: layers, CRS, formats, feature count and declared fields."""
-    connector = build_connector(location, layer, kind, category, area, timeout, user_agent)
+    connector = build_connector(
+        location, layer, kind, category, area, timeout, user_agent, member, decimal, point_columns, crs
+    )
     try:
         discovery = connector.discover()
         typer.echo(f"{discovery.title or discovery.source.endpoint}")
@@ -143,9 +169,15 @@ def integrate(
     strict: Annotated[bool, typer.Option("--strict", help="exit 2 on breaking drift")] = False,
     timeout: TimeoutOption = 60.0,
     user_agent: UserAgentOption = None,
+    member: MemberOption = None,
+    decimal: DecimalOption = None,
+    point_columns: PointColumnsOption = None,
+    crs: CrsOption = None,
 ) -> None:
     """Discover, sample, profile and structure a source; write the structure and optional schemas."""
-    connector = build_connector(location, layer, kind, category, area, timeout, user_agent)
+    connector = build_connector(
+        location, layer, kind, category, area, timeout, user_agent, member, decimal, point_columns, crs
+    )
     try:
         result = pipeline.integrate(connector, baseline, sample_limit=sample)
     except AdapterError as error:
@@ -154,7 +186,7 @@ def integrate(
     typer.echo(_timing_table(result))
     typer.echo(_structure_summary(result.structure))
     out.mkdir(parents=True, exist_ok=True)
-    stem = (layer or Path(location.split("?")[0]).stem or "source").replace(":", "_")
+    stem = (layer or Path(member or location.split("?")[0]).stem or "source").replace(":", "_")
     structure_path = pipeline.save_structure(result.structure, out / f"{stem}.structure.json")
     typer.echo(f"wrote {structure_path}")
     for name in emit or []:

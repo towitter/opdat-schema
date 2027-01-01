@@ -1,6 +1,6 @@
 [project]
 name = "opdat-schema"
-version = "0.1.0"
+version = "0.2.0"
 description = "Discover, profile, structure and drift-check open (geo)data sources: WFS, Overpass, CSV, GeoJSON, Parquet"
 readme = "README.md"
 license = "MIT"
