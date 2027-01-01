@@ -128,8 +128,8 @@ Data-portal files often come zipped, with decimal commas and with coordinates in
 ```python
 TabularConnector(
     "https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/Unfallorte2024_EPSG25832_CSV.zip",
-    member="csv/Unfallorte2024_LinRef.csv",   # the file inside the archive (the zip itself is what gets downloaded)
-    decimal=",",                               # "13,4635" -> 13.4635; values with thousands separators are left alone
+    member="csv/Unfallorte2024_LinRef.csv",  # the file inside the archive (the zip itself is what gets downloaded)
+    decimal=",",  # "13,4635" -> 13.4635; values with thousands separators are left alone
     point_columns=("XGCSWGS84", "YGCSWGS84"),  # x, y columns become point geometries; crs= defaults to OGC:CRS84
 )
 ```
