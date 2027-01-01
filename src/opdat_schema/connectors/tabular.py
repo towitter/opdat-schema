@@ -1,19 +1,22 @@
-"""Local or remote CSV, JSON, GeoJSON and (with the ``arrow`` extra) Parquet files.
+"""Local or remote CSV, JSON, GeoJSON, Excel (``xlsx`` extra) and Parquet (``arrow`` extra) files.
 
 Files may sit inside a zip archive (``member=``). CSV and JSON rows can carry
 decimal commas (``decimal=","``) and coordinates in two columns
 (``point_columns=("lon", "lat")``), which the connector turns into point
-geometries so such files profile and load like any geodata source.
+geometries so such files profile and load like any geodata source. Report-style
+tables are covered by ``sheet=``, ``header_row=`` (titles above the header),
+``na_values=`` (placeholders such as ``-``) and ``rename=``.
 """
 
 import csv
+import datetime
 import io
 import json
 import logging
 import re
 import shutil
 import zipfile
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any, Literal
 
@@ -24,7 +27,7 @@ from opdat_schema.domain.source import Discovery, DownloadResult, LayerInfo, Raw
 from opdat_schema.domain.structure import FieldSpec
 
 logger = logging.getLogger(__name__)
-Format = Literal["csv", "json", "geojson", "parquet"]
+Format = Literal["csv", "json", "geojson", "parquet", "xlsx"]
 ENCODINGS = ("utf-8-sig", "cp1252")
 SNIFF_BYTES = 64 * 1024
 DEFAULT_POINT_CRS = "OGC:CRS84"  # longitude, latitude
@@ -35,6 +38,8 @@ _EXTENSIONS: dict[str, Format] = {
     ".json": "json",
     ".geojson": "geojson",
     ".parquet": "parquet",
+    ".xlsx": "xlsx",
+    ".xlsm": "xlsx",
 }
 _DECIMAL_COMMA_VALUE = re.compile(r"^[+-]?\d+,\d+$")
 
@@ -48,6 +53,15 @@ class TabularConnector:
     values become point geometries; rows without parseable coordinates get no
     geometry. ``crs`` defaults to ``OGC:CRS84`` and only matters with
     ``point_columns``.
+
+    ``header_row`` is the 1-based row (CSV: line) holding the column names, for files
+    that start with titles or notes. ``sheet`` names the worksheet of an Excel file
+    (default: the first); Excel header cells are reduced to single-spaced text, fully
+    empty rows are skipped and dates become ISO strings. ``na_values`` lists cell
+    texts that mean "no value" (``("-", "x")``) and are read as null. ``rename``
+    maps source column names to new ones; it is applied last, so the other options
+    use the source names, and a source name that is absent is ignored so that a
+    changed header shows up as drift.
     """
 
     def __init__(
@@ -61,6 +75,10 @@ class TabularConnector:
         decimal: str | None = None,
         point_columns: tuple[str, str] | None = None,
         crs: str | None = None,
+        sheet: str | None = None,
+        header_row: int = 1,
+        na_values: Iterable[str] = (),
+        rename: Mapping[str, str] | None = None,
         http: HttpOptions | None = None,
     ) -> None:
         self.location = str(location)
@@ -84,6 +102,20 @@ class TabularConnector:
             raise DiscoveryError("point_columns does not apply to GeoJSON, which carries its own geometries")
         self.point_columns = point_columns
         self.crs = (normalise_crs(crs) or DEFAULT_POINT_CRS) if crs else DEFAULT_POINT_CRS
+        if sheet is not None and self.format != "xlsx":
+            raise DiscoveryError("sheet only applies to Excel files")
+        self.sheet = sheet
+        if header_row < 1:
+            raise DiscoveryError("header_row is 1-based and must be at least 1")
+        if header_row > 1 and self.format not in ("csv", "xlsx"):
+            raise DiscoveryError("header_row only applies to CSV and Excel files")
+        self.header_row = header_row
+        self.na_values = frozenset(na_values)
+        self.rename = dict(rename or {})
+        if len(set(self.rename.values())) != len(self.rename):
+            raise DiscoveryError("rename maps two columns to the same name")
+        if self.format == "geojson" and (self.na_values or self.rename):
+            raise DiscoveryError("na_values and rename do not apply to GeoJSON")
         self.http_options = http or HttpOptions()
         self._http: Http | None = None
 
@@ -99,7 +131,8 @@ class TabularConnector:
 
     @property
     def source(self) -> SourceRef:
-        return SourceRef(kind="tabular", endpoint=self.location, layer=self.member, version=self.format)
+        layer = self.member if self.sheet is None else f"{self.member}#{self.sheet}" if self.member else self.sheet
+        return SourceRef(kind="tabular", endpoint=self.location, layer=layer, version=self.format)
 
     @property
     def _name(self) -> str:
@@ -178,24 +211,37 @@ class TabularConnector:
                 return None
         return {"type": "Point", "coordinates": coordinates}
 
+    def _missing(self, value: Any) -> Any:
+        return None if isinstance(value, str) and value.strip() in self.na_values else value
+
     def _dataset(self, rows: list[dict[str, Any]], **fields: Any) -> RawDataset:
+        if self.na_values:
+            rows = [{key: self._missing(value) for key, value in row.items()} for row in rows]
         if self.decimal == ",":
             rows = [{key: self._number(value) for key, value in row.items()} for row in rows]
-        if self.point_columns is None:
+        geometries = None if self.point_columns is None else [self._point(row) for row in rows]
+        if self.rename:
+            rows = [{self.rename.get(key, key): value for key, value in row.items()} for row in rows]
+            if fields.get("columns"):
+                fields["columns"] = tuple(self.rename.get(name, name) for name in fields["columns"])
+            for row in rows[:1]:
+                if len(row) != len(fields.get("columns") or row) or len(set(row)) != len(row):
+                    raise DiscoveryError(f"{self.location}: rename produces duplicate column names")
+        if geometries is None:
             return RawDataset(source=self.source, rows=rows, **fields)
         return RawDataset(
-            source=self.source,
-            rows=rows,
-            geometry_column="geometry",
-            crs=self.crs,
-            geometries=[self._point(row) for row in rows],
-            **fields,
+            source=self.source, rows=rows, geometry_column="geometry", crs=self.crs, geometries=geometries, **fields
         )
 
     def _parse(self, text: str, limit: int | None) -> RawDataset:
         if self.format == "csv":
-            delimiter = self.delimiter or _sniff_delimiter(text[:SNIFF_BYTES])
-            reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
+            stream = io.StringIO(text, newline="")
+            for _ in range(self.header_row - 1):
+                stream.readline()
+            start = stream.tell()
+            delimiter = self.delimiter or _sniff_delimiter(stream.read(SNIFF_BYTES))
+            stream.seek(start)
+            reader = csv.DictReader(stream, delimiter=delimiter)
             rows: list[dict[str, Any]] = []
             for index, row in enumerate(reader):
                 if limit is not None and index >= limit:
@@ -268,7 +314,51 @@ class TabularConnector:
             columns=tuple(name for name in table.column_names if name != geometry_column),
         )
 
+    def _parse_xlsx(self, raw: bytes, limit: int | None) -> RawDataset:
+        """Rows of one worksheet: the header is ``header_row``, data follows, empty rows are skipped."""
+        workbook = _openpyxl().load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        try:
+            if self.sheet is None:
+                worksheet = workbook.worksheets[0]
+            elif self.sheet in workbook.sheetnames:
+                worksheet = workbook[self.sheet]
+            else:
+                names = ", ".join(workbook.sheetnames[:30])
+                raise DiscoveryError(f"{self.location} has no sheet {self.sheet!r}; sheets: {names}")
+            worksheet.reset_dimensions()  # the stored dimensions of exported workbooks are often wrong
+            cells = worksheet.iter_rows(min_row=self.header_row, values_only=True)
+            header = next(cells, None)
+            names_by_index = {
+                index: " ".join(str(cell).split())
+                for index, cell in enumerate(header or ())
+                if cell is not None and str(cell).strip()
+            }
+            if not names_by_index:
+                raise DiscoveryError(f"{self.location}: row {self.header_row} of the sheet holds no column names")
+            columns = tuple(names_by_index.values())
+            if len(set(columns)) != len(columns):
+                repeated = sorted({name for name in columns if columns.count(name) > 1})
+                raise DiscoveryError(f"{self.location}: duplicate column names {repeated}")
+            rows: list[dict[str, Any]] = []
+            sampled = False
+            for values in cells:
+                row = {
+                    name: _cell(values[index]) if index < len(values) else None
+                    for index, name in names_by_index.items()
+                }
+                if all(value is None for value in row.values()):
+                    continue
+                if limit is not None and len(rows) >= limit:
+                    sampled = True
+                    break
+                rows.append(row)
+        finally:
+            workbook.close()
+        return self._dataset(rows, sampled=sampled, columns=columns)
+
     def _read(self, path: Path, limit: int | None) -> RawDataset:
+        if self.format == "xlsx":
+            return self._parse_xlsx(self._payload(path), limit)
         if self.format == "parquet":
             return self._parse_parquet(self._payload(path) if self.member is not None else path, limit)
         return self._parse(self._decode(self._payload(path)), limit)
@@ -277,6 +367,8 @@ class TabularConnector:
         if not self.is_remote:
             return self._read(Path(self.location), limit)
         raw = self._bytes()
+        if self.format == "xlsx":
+            return self._parse_xlsx(self._payload(raw), limit)
         if self.format == "parquet":
             return self._parse_parquet(self._payload(raw), limit)
         return self._parse(self._decode(self._payload(raw)), limit)
@@ -328,6 +420,31 @@ def _sniff_delimiter(sample: str) -> str:
         return csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
     except csv.Error:
         return ","
+
+
+# ------------------------------------------------------------------------ excel
+
+
+def _openpyxl() -> Any:
+    try:
+        import openpyxl
+    except ImportError as error:
+        raise DiscoveryError("Excel support needs openpyxl: install opdat-schema[xlsx]") from error
+    return openpyxl
+
+
+def _cell(value: Any) -> Any:
+    """A worksheet value as a JSON-like value: dates and times as ISO text, blank text as null.
+
+    Excel has no date-only type, so a timestamp at midnight is written as a date.
+    """
+    if isinstance(value, datetime.datetime) and value.time() == datetime.time():
+        return value.date().isoformat()
+    if isinstance(value, datetime.datetime | datetime.date | datetime.time):
+        return value.isoformat()
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
 
 
 # ---------------------------------------------------------------------- parquet

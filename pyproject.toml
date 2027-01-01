@@ -1,7 +1,7 @@
 [project]
 name = "opdat-schema"
-version = "0.2.0"
-description = "Discover, profile, structure and drift-check open (geo)data sources: WFS, Overpass, CSV, GeoJSON, Parquet"
+version = "0.3.0"
+description = "Discover, profile, structure and drift-check open (geo)data sources: WFS, Overpass, GTFS, CSV, Excel, GeoJSON, Parquet"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -44,6 +44,9 @@ cli = [
 arrow = [
     "pyarrow>=15",
 ]
+xlsx = [
+    "openpyxl>=3.1",
+]
 
 [project.scripts]
 opdat-schema = "opdat_schema.cli:main"
@@ -74,7 +77,7 @@ packages = ["opdat_schema"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["geopandas.*", "pyogrio.*", "shapely.*", "pyproj.*", "pyarrow.*", "pandera.*"]
+module = ["geopandas.*", "pyogrio.*", "shapely.*", "pyproj.*", "pyarrow.*", "pandera.*", "openpyxl.*"]
 ignore_missing_imports = true
 
 [tool.ruff]

@@ -80,3 +80,39 @@ def test_integrate_with_baseline_reports_drift(tmp_path):
         ],
     )
     assert again.exit_code == 0 and "no structural changes" in again.output
+
+
+def test_integrate_an_excel_sheet(tmp_path):
+    import pytest
+
+    openpyxl = pytest.importorskip("openpyxl")
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet.title = "Rates"
+    for row in (["Report"], [], ["key", "rate"], ["011001", 1.5], ["011002", "-"]):
+        sheet.append(row)
+    workbook.save(tmp_path / "report.xlsx")
+    options = ["--sheet", "Rates", "--header-row", "3", "--na", "-", "--out", str(tmp_path)]
+    result = runner.invoke(app, ["integrate", str(tmp_path / "report.xlsx"), *options])
+    assert result.exit_code == 0, result.output
+    structure = json.loads((tmp_path / "Rates.structure.json").read_text(encoding="utf-8"))
+    assert {f["name"]: f["type"] for f in structure["fields"]} == {"key": "string", "rate": "number"}
+
+
+def test_integrate_gtfs_departures(tmp_path):
+    import zipfile
+
+    with zipfile.ZipFile(tmp_path / "feed.zip", "w") as feed:
+        feed.writestr("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nA,First,52.5,13.4\nB,Last,52.6,13.5\n")
+        feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nX,20270112,1\n")
+        feed.writestr("trips.txt", "route_id,service_id,trip_id\nR,X,t\n")
+        feed.writestr(
+            "stop_times.txt",
+            "trip_id,stop_id,stop_sequence,arrival_time,departure_time\nt,A,1,12:05:00,12:05:00\nt,B,2,12:20:00,12:20:00\n",
+        )
+    options = ["--kind", "gtfs", "--window", "12:00-13:00", "--out", str(tmp_path)]
+    result = runner.invoke(app, ["integrate", str(tmp_path / "feed.zip"), *options])
+    assert result.exit_code == 0, result.output
+    structure = json.loads((tmp_path / "feed.structure.json").read_text(encoding="utf-8"))
+    assert structure["geometry_family"] == "point" and structure["source"]["kind"] == "gtfs"
+    assert {"departures", "departures_per_hour"} <= {f["name"] for f in structure["fields"]}

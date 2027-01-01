@@ -51,8 +51,13 @@ Responsible for protocols, retries, paging and sampling.
   the elements with the same rules, and normalisation to rows (`osm_type`, `osm_id`, `category`,
   `lat`, `lon`, kept tags).
 - **Tabular**: local or remote CSV (delimiter sniffing, UTF-8 then cp1252), JSON arrays, GeoJSON,
-  Parquet; optionally one member of a zip archive, decimal-comma numbers and point geometries
-  built from two coordinate columns.
+  Parquet, Excel sheets; optionally one member of a zip archive, decimal-comma numbers, point
+  geometries built from two coordinate columns, a header row below title lines, null markers and
+  column renames.
+- **Join**: attaches the columns of a tabular source to the features of any geodata connector
+  through a shared key (statistics per area code + area polygons) and presents them as one source.
+- **GTFS departures**: resolves the trips of one service day from the calendar files and streams
+  `stop_times.txt` once to count the departures per stop in a time window.
 
 Downloads are conditional: validators (ETag/Last-Modified) of the previous download are stored
 in a `.http.json` sidecar and a 304 keeps the files; `Retry-After` is honoured on 429/503.
@@ -99,7 +104,7 @@ opdat-schema/
 ├── src/opdat_schema/
 │   ├── py.typed
 │   ├── domain/        base, source, profile, structure, report, errors, ports
-│   ├── connectors/    http, wfs, overpass, tabular
+│   ├── connectors/    http, wfs, overpass, tabular, join, gtfs
 │   ├── core/          profiler, analyzer, drift, crs, spatial, timing
 │   ├── emitters/      json_schema, table_schema, manifest, pandera, pydantic_code
 │   ├── geo.py         [geo] extra: shapely statistics, GeoDataFrame reader

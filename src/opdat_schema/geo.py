@@ -72,8 +72,16 @@ def read_frames(
     connector: SourceConnector, path: Path, chunk_size: int = READ_CHUNK_SIZE
 ) -> Iterator[gpd.GeoDataFrame]:
     """Yield the downloaded data as GeoDataFrame chunks, whatever the connector's raw format."""
+    from opdat_schema.connectors.join import JoinedConnector
     from opdat_schema.connectors.overpass import OverpassConnector
 
+    if isinstance(connector, JoinedConnector):
+        if not connector.raw_paths(path):
+            raise FileNotFoundError(f"No downloaded files for the join at {path}")
+        table = connector.read_table(path)
+        for frame in read_frames(connector.geometries, path, chunk_size):
+            yield _join_frame(connector, frame, table)
+        return
     paths = connector.raw_paths(path)
     if not paths:
         raise FileNotFoundError(f"No downloaded files for {connector.source.kind} at {path}")
@@ -89,7 +97,7 @@ def read_frames(
             )
             yield frame
         return
-    if connector.raw_format in {"csv", "json", "parquet"}:
+    if connector.raw_format in {"csv", "json", "parquet", "xlsx", "gtfs"}:
         for raw in paths:
             dataset = _read_rows(connector, raw)
             if dataset.geometries is None:
@@ -115,11 +123,29 @@ def read_frames(
 
 
 def _read_rows(connector: SourceConnector, raw: Path) -> Any:
+    from opdat_schema.connectors.gtfs import GtfsDeparturesConnector
     from opdat_schema.connectors.tabular import TabularConnector
 
-    if isinstance(connector, TabularConnector):
+    if isinstance(connector, TabularConnector | GtfsDeparturesConnector):
         return connector.read_file(raw)
     raise TypeError(f"Cannot read {connector.raw_format} files produced by {type(connector).__name__}")
+
+
+def _join_frame(connector: Any, frame: gpd.GeoDataFrame, table: Any) -> gpd.GeoDataFrame:
+    """``frame`` with the table columns of a ``JoinedConnector`` attached by key."""
+    left = connector.on[0]
+    if left not in frame.columns:
+        raise KeyError(f"the features have no key column {left!r}")
+    lookup = connector.lookup(table)
+    added = connector.added_columns(table, [name for name in frame.columns if name != frame.geometry.name])
+    keys = frame[left].astype(str).str.strip()
+    if connector.how == "inner":
+        matched = keys.isin(list(lookup)).to_numpy()
+        frame, keys = frame[matched], keys[matched]
+    frame = frame.copy()
+    for name in added:
+        frame[name] = [lookup[key].get(name) if key in lookup else None for key in keys]
+    return frame
 
 
 def _sidecar_crs(path: Path) -> str | None:

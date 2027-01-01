@@ -5,13 +5,15 @@
 **Universal Open-Data Adapter** for Python: discover what an open-data source offers, profile a
 sample deterministically, infer a typed structure, detect drift against a stored baseline and emit
 schemas. First-class support for the feeds generic ETL tools neglect: OGC **WFS**, OpenStreetMap via
-**Overpass**, and plain CSV/JSON/GeoJSON files from data portals, with CRS, geometry and
-bounding-box awareness built in.
+**Overpass**, **GTFS** timetables, and the CSV/Excel/JSON/GeoJSON files of data portals, including
+statistics tables that have to be joined to area polygons, with CRS, geometry and bounding-box
+awareness built in.
 
 ```bash
 pip install "opdat-schema[cli]"            # pure-Python core: pydantic, httpx, tenacity
 pip install "opdat-schema[geo,cli]"        # + shapely, pyproj, pyogrio, geopandas for geometry validity and GeoDataFrames
 pip install "opdat-schema[arrow]"          # + pyarrow for Parquet / GeoParquet files
+pip install "opdat-schema[xlsx]"           # + openpyxl for Excel workbooks
 pip install "opdat-schema[pandera]"        # + pandera, to build the emitted DataFrameSchema as a live object
 ```
 
@@ -119,7 +121,9 @@ CRS identifiers are normalised first (`urn:ogc:def:crs:EPSG::25833`,
 | --- | --- | --- | --- | --- |
 | `WfsConnector(url, type_name, version="2.0.0", page_size=None)` | GetCapabilities + count probe | DescribeFeatureType XSD | GetFeature `count=N` | paged GeoJSON, `next` links, truncation detection, `.meta.json` sidecar |
 | `OverpassConnector(url, area, categories, keep_tags=("name",))` | categories and generated query | fixed columns + kept tags | `out center tags N` | one JSON file |
-| `TabularConnector(location, format=None, encoding=None, delimiter=None, member=None, decimal=None, point_columns=None, crs=None)` | format, row count for local files | none | first N rows; delimiter sniffing, UTF-8/cp1252 fallback; Parquet and GeoParquet (WKB, PROJJSON CRS) with `[arrow]` | copy or HTTP download |
+| `TabularConnector(location, format=None, encoding=None, delimiter=None, member=None, decimal=None, point_columns=None, crs=None, sheet=None, header_row=1, na_values=(), rename=None)` | format, row count for local files | none | first N rows; delimiter sniffing, UTF-8/cp1252 fallback; Parquet and GeoParquet (WKB, PROJJSON CRS) with `[arrow]`; Excel with `[xlsx]` | copy or HTTP download |
+| `JoinedConnector(geometries, table, on=(feature_key, table_key), how="left")` | that of `geometries` | that of `geometries` | sample of the features with the table columns attached | both files side by side |
+| `GtfsDeparturesConnector(location, window=("07:00", "09:00"), weekday="tuesday", service_date=None)` | stop count for local feeds | fixed columns | stops with their departures (the timetable is read in full) | the feed zip; service day in `.meta.json` |
 | `opdat_schema.testing.InMemoryConnector(rows, geometries=...)` | in memory | optional | rows | GeoJSON/JSON file |
 
 Data-portal files often come zipped, with decimal commas and with coordinates in two columns
@@ -133,6 +137,42 @@ TabularConnector(
     point_columns=("XGCSWGS84", "YGCSWGS84"),  # x, y columns become point geometries; crs= defaults to OGC:CRS84
 )
 ```
+
+Statistics are often published as a report-style workbook keyed by an area code, while the areas
+are a WFS layer. Read the sheet, then join it to the polygons; the result profiles, drift-checks
+and loads as one geodata source:
+
+```python
+rates = TabularConnector(
+    "https://www.berlin.de/polizei/_assets/dienststellen/lka/fallzahlen_hz-2016-2025.xlsx",
+    sheet="HZ_2025",
+    header_row=5,  # titles above the header; wrapped header cells become single-spaced text
+    na_values=("-",),  # placeholders that mean "no value"
+    rename={"LOR-Schlüssel (Bezirksregion)": "lor", "Fahrrad- diebstahl": "bike_theft"},
+)
+areas = WfsConnector("https://gdi.berlin.de/services/wfs/lor_2021", "lor_2021:b_lor_bzr_2021")
+crime = JoinedConnector(areas, rates, on=("bzr_id", "lor"))  # keys compared as text; totals without an area drop out
+```
+
+`how="left"` (default) keeps every feature and leaves the table columns null where nothing matches;
+`"inner"` drops those features. A repeated table key or a column-name clash is an error.
+
+A GTFS feed lists stops and millions of stop events, but not how often something leaves from a
+stop. `GtfsDeparturesConnector` derives that: one row per boardable stop with `departures` and
+`departures_per_hour` for a time window on one service day.
+
+```python
+GtfsDeparturesConnector(
+    "https://unternehmen.vbb.de/fileadmin/user_upload/VBB/Dokumente/API-Datensaetze/gtfs-mastscharf/GTFS.zip",
+    window=("07:00", "09:00"),  # half-open: 07:00:00 counts, 09:00:00 does not
+    weekday="tuesday",  # the Tuesday with the most trips, so holidays are skipped; or service_date="2027-01-12"
+)
+```
+
+The last stop of a trip is not counted (nothing departs from a terminus), times belong to the
+service day (trips of the day before that run past midnight are not added) and `frequencies.txt`
+is not expanded. Sampling a remote feed fetches the whole zip, because the count needs the full
+timetable.
 
 All connectors take `http=HttpOptions(timeout, user_agent, retries)`; pass your own User-Agent,
 public APIs expect one. `opdat_schema.geo.read_frames(connector, path)` (extra `[geo]`) yields the

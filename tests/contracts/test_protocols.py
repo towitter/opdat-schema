@@ -1,7 +1,14 @@
 import pytest
 
 from opdat_schema import check, integrate, load_structure, save_structure
-from opdat_schema.connectors import OverpassConnector, TabularConnector, TagRule, WfsConnector
+from opdat_schema.connectors import (
+    GtfsDeparturesConnector,
+    JoinedConnector,
+    OverpassConnector,
+    TabularConnector,
+    TagRule,
+    WfsConnector,
+)
 from opdat_schema.domain.errors import SchemaDriftError
 from opdat_schema.domain.ports import SourceConnector
 from opdat_schema.domain.structure import FieldSpec
@@ -20,11 +27,13 @@ GEOMETRIES = [{"type": "Point", "coordinates": [383400.0 + i, 5818700.0]} for i 
         OverpassConnector("https://overpass.example", 'area["name"="X"]', {"cafe": [TagRule({"amenity": "cafe"})]}),
         TabularConnector(FIXTURES / "decimal_comma.csv"),
         InMemoryConnector(ROWS),
+        GtfsDeparturesConnector("https://transit.example/gtfs.zip"),
+        JoinedConnector(InMemoryConnector(ROWS), TabularConnector(FIXTURES / "decimal_comma.csv"), on=("id", "id")),
     ],
 )
 def test_connectors_satisfy_the_protocol(connector):
     assert isinstance(connector, SourceConnector)
-    assert connector.source.kind in {"wfs", "overpass", "tabular", "memory"}
+    assert connector.source.kind in {"wfs", "overpass", "tabular", "memory", "gtfs", "join"}
     assert isinstance(connector.raw_format, str)
 
 

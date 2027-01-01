@@ -7,7 +7,14 @@ from typing import Annotated
 import typer
 
 from opdat_schema import pipeline
-from opdat_schema.connectors import HttpOptions, OverpassConnector, TabularConnector, TagRule, WfsConnector
+from opdat_schema.connectors import (
+    GtfsDeparturesConnector,
+    HttpOptions,
+    OverpassConnector,
+    TabularConnector,
+    TagRule,
+    WfsConnector,
+)
 from opdat_schema.domain.errors import AdapterError
 from opdat_schema.domain.ports import SourceConnector
 from opdat_schema.domain.structure import InferredStructure
@@ -17,7 +24,9 @@ app = typer.Typer(help="Discover, profile, structure and drift-check open (geo)d
 
 Location = Annotated[str, typer.Argument(help="WFS endpoint, Overpass endpoint, file path or file URL")]
 LayerOption = Annotated[str | None, typer.Option("--layer", "-l", help="WFS feature type (namespace:name)")]
-KindOption = Annotated[str | None, typer.Option("--kind", help="wfs | overpass | tabular (inferred when omitted)")]
+KindOption = Annotated[
+    str | None, typer.Option("--kind", help="wfs | overpass | tabular | gtfs (inferred when omitted)")
+]
 CategoryOption = Annotated[
     list[str] | None,
     typer.Option("--category", "-c", help="Overpass category as name=key:value[,key:value]; repeat for more"),
@@ -31,6 +40,11 @@ PointColumnsOption = Annotated[
     str | None, typer.Option("--point-columns", help="x,y (lon,lat) columns to turn into point geometries")
 ]
 CrsOption = Annotated[str | None, typer.Option("--crs", help="CRS of --point-columns (default OGC:CRS84)")]
+SheetOption = Annotated[str | None, typer.Option("--sheet", help="worksheet of an Excel file (default: the first)")]
+HeaderRowOption = Annotated[int, typer.Option("--header-row", help="1-based row holding the column names")]
+NaOption = Annotated[list[str] | None, typer.Option("--na", help="cell text that means no value; repeat for more")]
+WindowOption = Annotated[str, typer.Option("--window", help="GTFS departure window as HH:MM-HH:MM")]
+WeekdayOption = Annotated[str, typer.Option("--weekday", help="GTFS service day: the busiest date of this weekday")]
 
 
 def build_connector(
@@ -45,6 +59,11 @@ def build_connector(
     decimal: str | None = None,
     point_columns: str | None = None,
     crs: str | None = None,
+    sheet: str | None = None,
+    header_row: int = 1,
+    na: Sequence[str] | None = None,
+    window: str = "07:00-09:00",
+    weekday: str = "tuesday",
 ) -> SourceConnector:
     http = HttpOptions(timeout=timeout, user_agent=user_agent) if user_agent else HttpOptions(timeout=timeout)
     resolved = kind or (
@@ -52,6 +71,9 @@ def build_connector(
     )
     if resolved == "wfs":
         return WfsConnector(location, layer, http=http)
+    if resolved == "gtfs":
+        start, _, end = window.partition("-")
+        return GtfsDeparturesConnector(location, window=(start.strip(), end.strip()), weekday=weekday, http=http)
     if resolved == "tabular":
         columns: tuple[str, str] | None = None
         if point_columns:
@@ -59,7 +81,17 @@ def build_connector(
             if len(parts) != 2:
                 raise typer.BadParameter("--point-columns must be two column names: x,y")
             columns = (parts[0], parts[1])
-        return TabularConnector(location, member=member, decimal=decimal, point_columns=columns, crs=crs, http=http)
+        return TabularConnector(
+            location,
+            member=member,
+            decimal=decimal,
+            point_columns=columns,
+            crs=crs,
+            sheet=sheet,
+            header_row=header_row,
+            na_values=tuple(na or ()),
+            http=http,
+        )
     if resolved == "overpass":
         if not categories or not area:
             raise typer.BadParameter("Overpass needs --area and at least one --category name=key:value")
@@ -84,7 +116,7 @@ def _looks_tabular(location: str, member: str | None = None) -> bool:
     return (
         member is not None
         or Path(location).is_file()
-        or lowered.endswith((".csv", ".tsv", ".txt", ".json", ".geojson", ".parquet", ".zip"))
+        or lowered.endswith((".csv", ".tsv", ".txt", ".json", ".geojson", ".parquet", ".zip", ".xlsx", ".xlsm"))
     )
 
 
@@ -126,10 +158,30 @@ def discover(
     decimal: DecimalOption = None,
     point_columns: PointColumnsOption = None,
     crs: CrsOption = None,
+    sheet: SheetOption = None,
+    header_row: HeaderRowOption = 1,
+    na: NaOption = None,
+    window: WindowOption = "07:00-09:00",
+    weekday: WeekdayOption = "tuesday",
 ) -> None:
     """List what a source offers: layers, CRS, formats, feature count and declared fields."""
     connector = build_connector(
-        location, layer, kind, category, area, timeout, user_agent, member, decimal, point_columns, crs
+        location,
+        layer,
+        kind,
+        category,
+        area,
+        timeout,
+        user_agent,
+        member,
+        decimal,
+        point_columns,
+        crs,
+        sheet,
+        header_row,
+        na,
+        window,
+        weekday,
     )
     try:
         discovery = connector.discover()
@@ -173,10 +225,30 @@ def integrate(
     decimal: DecimalOption = None,
     point_columns: PointColumnsOption = None,
     crs: CrsOption = None,
+    sheet: SheetOption = None,
+    header_row: HeaderRowOption = 1,
+    na: NaOption = None,
+    window: WindowOption = "07:00-09:00",
+    weekday: WeekdayOption = "tuesday",
 ) -> None:
     """Discover, sample, profile and structure a source; write the structure and optional schemas."""
     connector = build_connector(
-        location, layer, kind, category, area, timeout, user_agent, member, decimal, point_columns, crs
+        location,
+        layer,
+        kind,
+        category,
+        area,
+        timeout,
+        user_agent,
+        member,
+        decimal,
+        point_columns,
+        crs,
+        sheet,
+        header_row,
+        na,
+        window,
+        weekday,
     )
     try:
         result = pipeline.integrate(connector, baseline, sample_limit=sample)
@@ -186,7 +258,7 @@ def integrate(
     typer.echo(_timing_table(result))
     typer.echo(_structure_summary(result.structure))
     out.mkdir(parents=True, exist_ok=True)
-    stem = (layer or Path(member or location.split("?")[0]).stem or "source").replace(":", "_")
+    stem = (layer or sheet or Path(member or location.split("?")[0]).stem or "source").replace(":", "_")
     structure_path = pipeline.save_structure(result.structure, out / f"{stem}.structure.json")
     typer.echo(f"wrote {structure_path}")
     for name in emit or []:

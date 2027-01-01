@@ -15,7 +15,15 @@ try:
 except PackageNotFoundError:  # pragma: no cover
     __version__ = "0.0.0"
 
-from opdat_schema.connectors import HttpOptions, OverpassConnector, TabularConnector, TagRule, WfsConnector  # noqa: E402
+from opdat_schema.connectors import (  # noqa: E402
+    GtfsDeparturesConnector,
+    HttpOptions,
+    JoinedConnector,
+    OverpassConnector,
+    TabularConnector,
+    TagRule,
+    WfsConnector,
+)
 from opdat_schema.core.drift import diff  # noqa: E402
 from opdat_schema.domain.errors import (  # noqa: E402
     AdapterError,
@@ -39,10 +47,12 @@ __all__ = [
     "Discovery",
     "DiscoveryError",
     "FieldSpec",
+    "GtfsDeparturesConnector",
     "HttpOptions",
     "InferredStructure",
     "IntegrationReport",
     "IntegrationResult",
+    "JoinedConnector",
     "OverpassConnector",
     "ProfilingError",
     "RawDataset",
