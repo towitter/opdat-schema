@@ -1,6 +1,6 @@
 import json
 
-from odadapter.connectors.wfs import parse_envelope, read_envelope
+from opendata_schema.connectors.wfs import parse_envelope, read_envelope
 from tests.conftest import fixture_text
 
 

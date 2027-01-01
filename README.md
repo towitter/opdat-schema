@@ -1,4 +1,6 @@
-# odadapter
+# opendata-schema
+
+[![CI](https://github.com/towitter/opendata-schema/actions/workflows/ci.yml/badge.svg)](https://github.com/towitter/opendata-schema/actions/workflows/ci.yml)
 
 **Universal Open-Data Adapter** for Python: discover what an open-data source offers, profile a
 sample deterministically, infer a typed structure, detect drift against a stored baseline and emit
@@ -7,15 +9,17 @@ schemas. First-class support for the feeds generic ETL tools neglect: OGC **WFS*
 bounding-box awareness built in.
 
 ```bash
-pip install "odadapter[cli]"            # pure-Python core: pydantic, httpx, tenacity
-pip install "odadapter[geo,cli]"        # + shapely, pyproj, pyogrio, geopandas for geometry validity and GeoDataFrames
+pip install "opendata-schema[cli]"            # pure-Python core: pydantic, httpx, tenacity
+pip install "opendata-schema[geo,cli]"        # + shapely, pyproj, pyogrio, geopandas for geometry validity and GeoDataFrames
+pip install "opendata-schema[arrow]"          # + pyarrow for Parquet / GeoParquet files
+pip install "opendata-schema[pandera]"        # + pandera, to build the emitted DataFrameSchema as a live object
 ```
 
 ## Sixty-second demo
 
 ```bash
-odadapter discover https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022
-odadapter integrate https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022 \
+opendata-schema discover https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022
+opendata-schema integrate https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022 \
     --layer ua_stratlaerm_2022:aa_fp_gesamt2022 --emit json-schema --emit manifest --out out/
 ```
 
@@ -37,7 +41,7 @@ wrote out/ua_stratlaerm_2022_aa_fp_gesamt2022.structure.json
 The structure file is the **baseline**. Commit it, and every later run reports what changed:
 
 ```bash
-odadapter integrate <url> --layer <layer> --baseline out/<layer>.structure.json --strict
+opendata-schema integrate <url> --layer <layer> --baseline out/<layer>.structure.json --strict
 # exit 2 and "BREAKING: str_den: type number → string" when the provider changes the feed
 ```
 
@@ -45,7 +49,7 @@ From Python:
 
 ```python
 from pathlib import Path
-from odadapter import WfsConnector, integrate, check
+from opendata_schema import WfsConnector, integrate, check
 
 connector = WfsConnector("https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022", "ua_stratlaerm_2022:aa_fp_gesamt2022")
 result = integrate(connector, baseline=Path("baseline.structure.json"))
@@ -79,7 +83,8 @@ TabularConnector fetch_sample diff(baseline, current) → SchemaDiff
 5. **Analyze**: declared schema wins for type, nullability and description; observation fills roles
    (identifier, measure, category, text, timestamp, geometry), enums and primary-key candidates.
 6. **Diff**: name-keyed comparison with a stable severity table (below).
-7. **Emit**: JSON Schema 2020-12 or a JSON source manifest for your own catalog.
+7. **Emit**: JSON Schema 2020-12, Frictionless Table Schema, a JSON source manifest for your own
+   catalog, a Pandera `DataFrameSchema` as Python source, or a Pydantic v2 model module.
 
 ### Guarantees
 
@@ -91,6 +96,8 @@ TabularConnector fetch_sample diff(baseline, current) → SchemaDiff
   A silently truncated response raises `TruncatedResponseError` instead of pretending to be complete.
 - **Query and parser cannot drift apart**: Overpass categories are declared once as `TagRule`s that
   generate the query *and* classify the downloaded elements.
+- **Refresh-friendly**: downloads are conditional (`If-None-Match` / `If-Modified-Since` from the
+  validators of the previous download) and a 304 keeps the files; `Retry-After` is honoured on 429/503.
 - **Zero-bloat core**: profiling runs on samples in pure Python. Geometry validity, GeoDataFrames
   and `pyproj` CRS knowledge live in the `[geo]` extra; without it the profiler still reports
   geometry types, bounds and plausibility from GeoJSON.
@@ -112,11 +119,11 @@ CRS identifiers are normalised first (`urn:ogc:def:crs:EPSG::25833`,
 | --- | --- | --- | --- | --- |
 | `WfsConnector(url, type_name, version="2.0.0", page_size=None)` | GetCapabilities + count probe | DescribeFeatureType XSD | GetFeature `count=N` | paged GeoJSON, `next` links, truncation detection, `.meta.json` sidecar |
 | `OverpassConnector(url, area, categories, keep_tags=("name",))` | categories and generated query | fixed columns + kept tags | `out center tags N` | one JSON file |
-| `TabularConnector(location, format=None, encoding=None, delimiter=None)` | format, row count for local files | none | first N rows; delimiter sniffing, UTF-8/cp1252 fallback | copy or HTTP download |
-| `odadapter.testing.InMemoryConnector(rows, geometries=...)` | in memory | optional | rows | GeoJSON/JSON file |
+| `TabularConnector(location, format=None, encoding=None, delimiter=None)` | format, row count for local files | none | first N rows; delimiter sniffing, UTF-8/cp1252 fallback; Parquet and GeoParquet (WKB, PROJJSON CRS) with `[arrow]` | copy or HTTP download |
+| `opendata_schema.testing.InMemoryConnector(rows, geometries=...)` | in memory | optional | rows | GeoJSON/JSON file |
 
 All connectors take `http=HttpOptions(timeout, user_agent, retries)`; pass your own User-Agent,
-public APIs expect one. `odadapter.geo.read_frames(connector, path)` (extra `[geo]`) yields the
+public APIs expect one. `opendata_schema.geo.read_frames(connector, path)` (extra `[geo]`) yields the
 downloaded data as GeoDataFrame chunks whatever the raw format.
 
 Implement the `SourceConnector` protocol (`source`, `raw_format`, `discover`, `declared`,
@@ -126,7 +133,7 @@ plug-in, not a core dependency).
 
 ## How it compares
 
-| | odadapter | frictionless-py | dlt | OWSLib | ydata-profiling |
+| | opendata-schema | frictionless-py | dlt | OWSLib | ydata-profiling |
 | --- | --- | --- | --- | --- | --- |
 | WFS discovery + DescribeFeatureType with documentation | yes | no | no | client only, drops documentation | no |
 | Overpass/OSM with declarative categories | yes | no | no | no | no |
@@ -135,21 +142,22 @@ plug-in, not a core dependency).
 | Drift classification against a committed baseline | yes | no (validate only) | schema contracts at load time | no | no |
 | Footprint of the core | pydantic, httpx, tenacity | large | large (loading framework) | lxml, requests, ... | pandas stack |
 
-See `docs/competitive-landscape.md` in the repository for sources and details.
+Sources and details: the competitive landscape notes in the Micro-Location-Scorer repository,
+the reference consumer of this package.
 
 ## Roadmap
 
-CKAN and OGC API Features connectors; GeoPackage/Parquet/Shapefile in the tabular connector;
-Pandera and Pydantic-model emitters; a `SemanticEnricher` implementation for cryptic provider
-field names; HTTP conditional requests (ETag/Last-Modified) for refresh runs.
+CKAN and OGC API Features connectors; GeoPackage and Shapefile in the tabular connector; a
+`SemanticEnricher` implementation for cryptic provider field names; GeoParquet output.
 
 ## Development
 
 ```bash
-uv sync --all-groups                                   # from the repository root (uv workspace)
-uv run pytest packages/odadapter
-uv run mypy --strict --config-file packages/odadapter/pyproject.toml packages/odadapter/src
-uv build --package odadapter
+uv sync --all-extras --all-groups
+uv run ruff check . && uv run ruff format --check .
+uv run mypy src
+uv run pytest
+uv build
 ```
 
 Tests never touch the network: connector tests replay recorded responses with `respx`; the
@@ -161,7 +169,9 @@ MIT (see `LICENSE`). The Berlin scorer that uses this package has its own, separ
 
 ### Releasing
 
-Tag `odadapter-vX.Y.Z` on `main`. The `odadapter-release` workflow builds the distribution and
-publishes it with PyPI trusted publishing (no API token). One-time setup on PyPI: create the
-project, then under *Publishing* add the GitHub repository, workflow `odadapter-release.yml`,
-environment `pypi`. Versions follow semantic versioning; bump `version` in `pyproject.toml` first.
+Bump `version` in `pyproject.toml`, add a `CHANGELOG.md` entry, merge to `main`, then tag
+`vX.Y.Z` (the release workflow refuses a tag that does not match the version). The workflow
+builds the distribution and publishes it with PyPI trusted publishing, no API token. One-time
+setup on PyPI: *Publishing → add a pending publisher*: project `opendata-schema`, owner
+`towitter`, repository `opendata-schema`, workflow `release.yml`, environment `pypi`; on GitHub
+create the `pypi` environment. Versions follow semantic versioning.

@@ -4,8 +4,8 @@ import httpx
 import pytest
 import respx
 
-from odadapter.connectors import HttpOptions, WfsConnector
-from odadapter.domain.errors import DiscoveryError, SourceUnavailableError, TruncatedResponseError
+from opendata_schema.connectors import HttpOptions, WfsConnector
+from opendata_schema.domain.errors import DiscoveryError, SourceUnavailableError, TruncatedResponseError
 from tests.conftest import LAYER, WFS_URL
 
 

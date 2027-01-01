@@ -1,4 +1,4 @@
-# Universal Open-Data Adapter (`odadapter`): architecture and design reference
+# opendata-schema: architecture and design reference
 
 This is the English working version of the design document the package was built from. Where the
 implementation deviates from the original intent, the deviation and its reason are stated.
@@ -52,8 +52,8 @@ Responsible for protocols, retries, paging and sampling.
   `lat`, `lon`, kept tags).
 - **Tabular**: local or remote CSV (delimiter sniffing, UTF-8 then cp1252), JSON arrays, GeoJSON.
 
-*Deviation*: HTTP conditional requests (ETag/Last-Modified) are on the roadmap; WFS GetFeature
-responses rarely carry them, so they were left out of the first release.
+Downloads are conditional: validators (ETag/Last-Modified) of the previous download are stored
+in a `.http.json` sidecar and a 304 keeps the files; `Retry-After` is honoured on 429/503.
 
 ### Layer 2, stage (i): profiler (pure computation, no I/O)
 
@@ -83,20 +83,23 @@ statistics.
 - JSON Schema (draft 2020-12)
 - JSON source manifest for a consumer's own dataset catalog
 
-*Deviation*: Frictionless Table Schema, Pandera models and Pydantic code generation are on the
-roadmap; per product decision neither frictionless nor dlt is used or targeted in the first
-release. The manifest is JSON rather than TOML because the standard library cannot write TOML.
+- Frictionless Table Schema (JSON; the frictionless library itself is not a dependency)
+- Pandera `DataFrameSchema` as Python source (`build()` returns the live object with the
+  `pandera` extra)
+- Pydantic v2 model module as Python source (`build()` returns the live class)
+
+The manifest is JSON rather than TOML because the standard library cannot write TOML.
 
 ## 4. Package layout (`src/` layout)
 
 ```
-packages/odadapter/
-├── src/odadapter/
+opendata-schema/
+├── src/opendata_schema/
 │   ├── py.typed
 │   ├── domain/        base, source, profile, structure, report, errors, ports
 │   ├── connectors/    http, wfs, overpass, tabular
 │   ├── core/          profiler, analyzer, drift, crs, spatial, timing
-│   ├── emitters/      json_schema, manifest
+│   ├── emitters/      json_schema, table_schema, manifest, pandera, pydantic_code
 │   ├── geo.py         [geo] extra: shapely statistics, GeoDataFrame reader
 │   ├── testing.py     InMemoryConnector for consumers' tests
 │   ├── pipeline.py    integrate(), check()
@@ -105,6 +108,7 @@ packages/odadapter/
 │   ├── unit/          property-based tests (hypothesis) for profiler, analyzer, drift
 │   ├── contracts/     protocol conformance; recorded WFS/Overpass responses replayed with respx
 │   └── fixtures/
+├── .github/workflows/ ci.yml (matrix 3.11-3.13), release.yml (PyPI trusted publishing on tags v*)
 └── pyproject.toml
 ```
 
@@ -147,13 +151,13 @@ class SemanticEnricher(Protocol):
 - **Errors**: `AdapterError` with `SourceUnavailableError`, `DiscoveryError`, `ProfilingError`,
   `UnsupportedCRSError`, `TruncatedResponseError`, `SchemaDriftError`.
 - **CI/CD**: GitHub Actions matrix for Python 3.11 to 3.13; release to PyPI through trusted
-  publishing (OIDC) on tags `odadapter-v*`; semantic versioning.
+  publishing (OIDC) on tags `opendata-schema-v*`; semantic versioning.
 
 ## 7. Integration into the reference application
 
 - The package contains **no** Berlin-specific code; the recorded Berlin responses in the test
   fixtures are named after the server software (GeoServer) and used only as representative samples.
-- The Micro-Location-Scorer depends on `odadapter[geo]` and keeps only declarative source
+- The Micro-Location-Scorer depends on `opendata-schema[geo]` and keeps only declarative source
   configurations (connectors with URLs, layers and tag rules, plus which columns to keep), its
   scoring logic, and the committed structure baselines in `data/baselines/`. Its pipeline runs
   `integrate` before every download and stops on breaking drift.

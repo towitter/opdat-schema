@@ -4,10 +4,10 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from odadapter.core import spatial
-from odadapter.core.profiler import canonical_key, is_null, profile, profile_column
-from odadapter.domain.errors import ProfilingError
-from odadapter.domain.source import RawDataset, SourceRef
+from opendata_schema.core import spatial
+from opendata_schema.core.profiler import canonical_key, is_null, profile, profile_column
+from opendata_schema.domain.errors import ProfilingError
+from opendata_schema.domain.source import RawDataset, SourceRef
 
 SOURCE = SourceRef(kind="memory", endpoint="memory://")
 

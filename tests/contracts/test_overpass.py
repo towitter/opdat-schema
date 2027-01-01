@@ -3,8 +3,8 @@ import json
 import pytest
 import respx
 
-from odadapter.connectors import OverpassConnector, TagRule
-from odadapter.geo import read_frames
+from opendata_schema.connectors import OverpassConnector, TagRule
+from opendata_schema.geo import read_frames
 from tests.conftest import fixture_text
 
 URL = "https://overpass.example/api/interpreter"

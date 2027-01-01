@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install ${{ matrix.python }}
+      - run: uv sync --all-extras --all-groups --python ${{ matrix.python }}
+      - run: uv run --python ${{ matrix.python }} ruff check .
+      - run: uv run --python ${{ matrix.python }} ruff format --check .
+      - run: uv run --python ${{ matrix.python }} mypy src
+      - run: uv run --python ${{ matrix.python }} pytest
+      - run: uv build
+
+  core-only:
+    # The core must import and run without any optional extra.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install 3.12
+      - run: uv build
+      - run: |
+          uv venv /tmp/core && uv pip install --python /tmp/core/bin/python dist/*.whl typer
+          /tmp/core/bin/python -c "import opendata_schema; print(opendata_schema.__version__)"
+          /tmp/core/bin/python -m opendata_schema.cli integrate tests/fixtures/decimal_comma.csv --emit table-schema --emit pydantic --out /tmp/out

@@ -1,10 +1,10 @@
 import json
 from datetime import UTC, datetime
 
-from odadapter.domain.ports import SchemaEmitter
-from odadapter.domain.source import SourceRef
-from odadapter.domain.structure import FieldSpec, InferredStructure
-from odadapter.emitters import EMITTERS, JsonSchemaEmitter, ManifestEmitter
+from opendata_schema.domain.ports import SchemaEmitter
+from opendata_schema.domain.source import SourceRef
+from opendata_schema.domain.structure import FieldSpec, InferredStructure
+from opendata_schema.emitters import EMITTERS, JsonSchemaEmitter, ManifestEmitter
 
 STRUCTURE = InferredStructure(
     source=SourceRef(kind="wfs", endpoint="https://example.org/wfs", layer="ns:layer"),
@@ -50,12 +50,12 @@ def test_json_schema_emitter():
     assert schema["properties"]["when"]["anyOf"][0] == {"type": "string", "format": "date-time"}
     assert schema["properties"]["geom"]["anyOf"][0] == {"$ref": "#/$defs/geometry"}
     assert schema["required"] == ["id"] and "geometry" in schema["$defs"]
-    assert schema["x-odadapter"]["crs"] == "EPSG:25833"
+    assert schema["x-opendata-schema"]["crs"] == "EPSG:25833"
 
 
 def test_manifest_emitter():
     manifest = json.loads(ManifestEmitter().emit(STRUCTURE))
-    assert manifest["odadapter_manifest"] == 1 and manifest["source"]["layer"] == "ns:layer"
+    assert manifest["opendata_schema_manifest"] == 1 and manifest["source"]["layer"] == "ns:layer"
     assert [f["name"] for f in manifest["fields"]] == ["id", "kind", "when", "geom"]
     assert (
         manifest["fields"][1]["enum"] == ["a", "b"]
@@ -67,5 +67,5 @@ def test_manifest_emitter():
 
 
 def test_registered_emitters_satisfy_the_protocol():
-    assert set(EMITTERS) == {"json-schema", "manifest"}
+    assert {"json-schema", "manifest"} <= set(EMITTERS)
     assert all(isinstance(emitter, SchemaEmitter) for emitter in EMITTERS.values())
