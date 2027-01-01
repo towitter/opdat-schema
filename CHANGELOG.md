@@ -3,7 +3,7 @@
 All notable changes to `opdat-schema` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning.
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2027-01-01
 
 First public release, extracted from the Micro-Location-Scorer repository where it was developed
 under the working name `odadapter`.
