@@ -2,7 +2,7 @@ import json
 
 from typer.testing import CliRunner
 
-from opendata_schema.cli import app
+from opdat_schema.cli import app
 from tests.conftest import FIXTURES
 
 runner = CliRunner()

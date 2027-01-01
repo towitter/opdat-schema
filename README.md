@@ -1,6 +1,6 @@
-# opendata-schema
+# opdat-schema
 
-[![CI](https://github.com/towitter/opendata-schema/actions/workflows/ci.yml/badge.svg)](https://github.com/towitter/opendata-schema/actions/workflows/ci.yml)
+[![CI](https://github.com/towitter/opdat-schema/actions/workflows/ci.yml/badge.svg)](https://github.com/towitter/opdat-schema/actions/workflows/ci.yml)
 
 **Universal Open-Data Adapter** for Python: discover what an open-data source offers, profile a
 sample deterministically, infer a typed structure, detect drift against a stored baseline and emit
@@ -9,17 +9,17 @@ schemas. First-class support for the feeds generic ETL tools neglect: OGC **WFS*
 bounding-box awareness built in.
 
 ```bash
-pip install "opendata-schema[cli]"            # pure-Python core: pydantic, httpx, tenacity
-pip install "opendata-schema[geo,cli]"        # + shapely, pyproj, pyogrio, geopandas for geometry validity and GeoDataFrames
-pip install "opendata-schema[arrow]"          # + pyarrow for Parquet / GeoParquet files
-pip install "opendata-schema[pandera]"        # + pandera, to build the emitted DataFrameSchema as a live object
+pip install "opdat-schema[cli]"            # pure-Python core: pydantic, httpx, tenacity
+pip install "opdat-schema[geo,cli]"        # + shapely, pyproj, pyogrio, geopandas for geometry validity and GeoDataFrames
+pip install "opdat-schema[arrow]"          # + pyarrow for Parquet / GeoParquet files
+pip install "opdat-schema[pandera]"        # + pandera, to build the emitted DataFrameSchema as a live object
 ```
 
 ## Sixty-second demo
 
 ```bash
-opendata-schema discover https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022
-opendata-schema integrate https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022 \
+opdat-schema discover https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022
+opdat-schema integrate https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022 \
     --layer ua_stratlaerm_2022:aa_fp_gesamt2022 --emit json-schema --emit manifest --out out/
 ```
 
@@ -41,7 +41,7 @@ wrote out/ua_stratlaerm_2022_aa_fp_gesamt2022.structure.json
 The structure file is the **baseline**. Commit it, and every later run reports what changed:
 
 ```bash
-opendata-schema integrate <url> --layer <layer> --baseline out/<layer>.structure.json --strict
+opdat-schema integrate <url> --layer <layer> --baseline out/<layer>.structure.json --strict
 # exit 2 and "BREAKING: str_den: type number → string" when the provider changes the feed
 ```
 
@@ -49,7 +49,7 @@ From Python:
 
 ```python
 from pathlib import Path
-from opendata_schema import WfsConnector, integrate, check
+from opdat_schema import WfsConnector, integrate, check
 
 connector = WfsConnector("https://gdi.berlin.de/services/wfs/ua_stratlaerm_2022", "ua_stratlaerm_2022:aa_fp_gesamt2022")
 result = integrate(connector, baseline=Path("baseline.structure.json"))
@@ -120,10 +120,10 @@ CRS identifiers are normalised first (`urn:ogc:def:crs:EPSG::25833`,
 | `WfsConnector(url, type_name, version="2.0.0", page_size=None)` | GetCapabilities + count probe | DescribeFeatureType XSD | GetFeature `count=N` | paged GeoJSON, `next` links, truncation detection, `.meta.json` sidecar |
 | `OverpassConnector(url, area, categories, keep_tags=("name",))` | categories and generated query | fixed columns + kept tags | `out center tags N` | one JSON file |
 | `TabularConnector(location, format=None, encoding=None, delimiter=None)` | format, row count for local files | none | first N rows; delimiter sniffing, UTF-8/cp1252 fallback; Parquet and GeoParquet (WKB, PROJJSON CRS) with `[arrow]` | copy or HTTP download |
-| `opendata_schema.testing.InMemoryConnector(rows, geometries=...)` | in memory | optional | rows | GeoJSON/JSON file |
+| `opdat_schema.testing.InMemoryConnector(rows, geometries=...)` | in memory | optional | rows | GeoJSON/JSON file |
 
 All connectors take `http=HttpOptions(timeout, user_agent, retries)`; pass your own User-Agent,
-public APIs expect one. `opendata_schema.geo.read_frames(connector, path)` (extra `[geo]`) yields the
+public APIs expect one. `opdat_schema.geo.read_frames(connector, path)` (extra `[geo]`) yields the
 downloaded data as GeoDataFrame chunks whatever the raw format.
 
 Implement the `SourceConnector` protocol (`source`, `raw_format`, `discover`, `declared`,
@@ -133,7 +133,7 @@ plug-in, not a core dependency).
 
 ## How it compares
 
-| | opendata-schema | frictionless-py | dlt | OWSLib | ydata-profiling |
+| | opdat-schema | frictionless-py | dlt | OWSLib | ydata-profiling |
 | --- | --- | --- | --- | --- | --- |
 | WFS discovery + DescribeFeatureType with documentation | yes | no | no | client only, drops documentation | no |
 | Overpass/OSM with declarative categories | yes | no | no | no | no |
@@ -172,6 +172,6 @@ MIT (see `LICENSE`). The Berlin scorer that uses this package has its own, separ
 Bump `version` in `pyproject.toml`, add a `CHANGELOG.md` entry, merge to `main`, then tag
 `vX.Y.Z` (the release workflow refuses a tag that does not match the version). The workflow
 builds the distribution and publishes it with PyPI trusted publishing, no API token. One-time
-setup on PyPI: *Publishing → add a pending publisher*: project `opendata-schema`, owner
-`towitter`, repository `opendata-schema`, workflow `release.yml`, environment `pypi`; on GitHub
+setup on PyPI: *Publishing → add a pending publisher*: project `opdat-schema`, owner
+`towitter`, repository `opdat-schema`, workflow `release.yml`, environment `pypi`; on GitHub
 create the `pypi` environment. Versions follow semantic versioning.

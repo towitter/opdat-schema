@@ -5,9 +5,9 @@ import httpx
 import pytest
 import respx
 
-from opendata_schema.connectors import HttpOptions, WfsConnector
-from opendata_schema.connectors.http import Http, parse_retry_after, validators_path
-from opendata_schema.domain.errors import SourceUnavailableError
+from opdat_schema.connectors import HttpOptions, WfsConnector
+from opdat_schema.connectors.http import Http, parse_retry_after, validators_path
+from opdat_schema.domain.errors import SourceUnavailableError
 from tests.conftest import LAYER, WFS_URL
 
 URL = "https://files.example/data.csv"

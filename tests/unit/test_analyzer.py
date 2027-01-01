@@ -1,7 +1,7 @@
-from opendata_schema.core.analyzer import analyze, looks_like_identifier, value_type_from_xsd
-from opendata_schema.core.profiler import profile
-from opendata_schema.domain.source import RawDataset, SourceRef
-from opendata_schema.domain.structure import FieldSpec
+from opdat_schema.core.analyzer import analyze, looks_like_identifier, value_type_from_xsd
+from opdat_schema.core.profiler import profile
+from opdat_schema.domain.source import RawDataset, SourceRef
+from opdat_schema.domain.structure import FieldSpec
 
 SOURCE = SourceRef(kind="memory", endpoint="memory://")
 

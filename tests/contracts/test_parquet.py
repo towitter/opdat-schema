@@ -3,10 +3,10 @@ import json
 import pytest
 import shapely
 
-from opendata_schema.connectors import TabularConnector
-from opendata_schema.core.profiler import profile
-from opendata_schema.domain.errors import DiscoveryError
-from opendata_schema.geo import read_frames
+from opdat_schema.connectors import TabularConnector
+from opdat_schema.core.profiler import profile
+from opdat_schema.domain.errors import DiscoveryError
+from opdat_schema.geo import read_frames
 
 pa = pytest.importorskip("pyarrow", reason="pyarrow (arrow extra) not importable here", exc_type=ImportError)
 pq = pytest.importorskip("pyarrow.parquet", exc_type=ImportError)
@@ -92,5 +92,5 @@ def test_missing_pyarrow_gives_an_install_hint(tmp_path, monkeypatch):
     path = tmp_path / "x.parquet"
     pq.write_table(pa.table({"a": [1]}), path)
     monkeypatch.setattr(builtins, "__import__", fake_import)
-    with pytest.raises(DiscoveryError, match=r"opendata-schema\[arrow\]"):
+    with pytest.raises(DiscoveryError, match=r"opdat-schema\[arrow\]"):
         TabularConnector(path).fetch_sample()

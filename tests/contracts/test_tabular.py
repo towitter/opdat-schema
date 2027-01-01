@@ -3,11 +3,11 @@ import json
 import pytest
 import respx
 
-from opendata_schema.connectors import TabularConnector
-from opendata_schema.core.profiler import profile
-from opendata_schema.domain.errors import DiscoveryError
-from opendata_schema.geo import read_frames
-from opendata_schema.testing import InMemoryConnector
+from opdat_schema.connectors import TabularConnector
+from opdat_schema.core.profiler import profile
+from opdat_schema.domain.errors import DiscoveryError
+from opdat_schema.geo import read_frames
+from opdat_schema.testing import InMemoryConnector
 from tests.conftest import FIXTURES
 
 

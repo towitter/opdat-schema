@@ -2,10 +2,10 @@ from datetime import UTC, datetime
 
 import pytest
 
-from opendata_schema.core.crs import is_projected, normalise_crs
-from opendata_schema.core.drift import diff
-from opendata_schema.domain.source import SourceRef
-from opendata_schema.domain.structure import FieldSpec, InferredStructure
+from opdat_schema.core.crs import is_projected, normalise_crs
+from opdat_schema.core.drift import diff
+from opdat_schema.domain.source import SourceRef
+from opdat_schema.domain.structure import FieldSpec, InferredStructure
 
 SOURCE = SourceRef(kind="wfs", endpoint="https://example.org/wfs", layer="ns:layer")
 

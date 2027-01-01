@@ -1,12 +1,12 @@
 import pytest
 
-from opendata_schema import check, integrate, load_structure, save_structure
-from opendata_schema.connectors import OverpassConnector, TabularConnector, TagRule, WfsConnector
-from opendata_schema.domain.errors import SchemaDriftError
-from opendata_schema.domain.ports import SourceConnector
-from opendata_schema.domain.structure import FieldSpec
-from opendata_schema.pipeline import format_diff
-from opendata_schema.testing import InMemoryConnector
+from opdat_schema import check, integrate, load_structure, save_structure
+from opdat_schema.connectors import OverpassConnector, TabularConnector, TagRule, WfsConnector
+from opdat_schema.domain.errors import SchemaDriftError
+from opdat_schema.domain.ports import SourceConnector
+from opdat_schema.domain.structure import FieldSpec
+from opdat_schema.pipeline import format_diff
+from opdat_schema.testing import InMemoryConnector
 from tests.conftest import FIXTURES
 
 ROWS = [{"id": i, "kind": "ab"[i % 2], "value": i * 0.5} for i in range(20)]

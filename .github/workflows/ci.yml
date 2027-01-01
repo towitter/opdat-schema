@@ -33,5 +33,5 @@ jobs:
       - run: uv build
       - run: |
           uv venv /tmp/core && uv pip install --python /tmp/core/bin/python dist/*.whl typer
-          /tmp/core/bin/python -c "import opendata_schema; print(opendata_schema.__version__)"
-          /tmp/core/bin/python -m opendata_schema.cli integrate tests/fixtures/decimal_comma.csv --emit table-schema --emit pydantic --out /tmp/out
+          /tmp/core/bin/python -c "import opdat_schema; print(opdat_schema.__version__)"
+          /tmp/core/bin/python -m opdat_schema.cli integrate tests/fixtures/decimal_comma.csv --emit table-schema --emit pydantic --out /tmp/out

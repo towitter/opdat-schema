@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `opendata-schema` are recorded here. The format follows
+All notable changes to `opdat-schema` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning.
 
 ## [0.1.0] - unreleased
@@ -18,5 +18,5 @@ under the working name `odadapter`.
   structure analyzer, drift engine with breaking / warning / info classification, CRS normalisation.
 - Emitters: JSON Schema 2020-12, Frictionless Table Schema, source manifest, Pandera schema source,
   Pydantic v2 model source.
-- Typer CLI (`opendata-schema discover | integrate | diff`), `py.typed`, strict typing, offline test
+- Typer CLI (`opdat-schema discover | integrate | diff`), `py.typed`, strict typing, offline test
   suite (respx, hypothesis, protocol contracts).

@@ -6,11 +6,11 @@ import pytest
 from pandera.errors import SchemaError
 from pydantic import ValidationError
 
-from opendata_schema.domain.ports import SchemaEmitter
-from opendata_schema.domain.source import SourceRef
-from opendata_schema.domain.structure import FieldSpec, InferredStructure
-from opendata_schema.emitters import EMITTERS, EXTENSIONS, PanderaEmitter, PydanticCodeEmitter, TableSchemaEmitter
-from opendata_schema.emitters.pydantic_code import attribute_name, class_name
+from opdat_schema.domain.ports import SchemaEmitter
+from opdat_schema.domain.source import SourceRef
+from opdat_schema.domain.structure import FieldSpec, InferredStructure
+from opdat_schema.emitters import EMITTERS, EXTENSIONS, PanderaEmitter, PydanticCodeEmitter, TableSchemaEmitter
+from opdat_schema.emitters.pydantic_code import attribute_name, class_name
 
 STRUCTURE = InferredStructure(
     source=SourceRef(kind="wfs", endpoint="https://example.org/wfs", layer="ua_stratlaerm_2022:aa_fp_gesamt2022"),

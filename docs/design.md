@@ -1,4 +1,4 @@
-# opendata-schema: architecture and design reference
+# opdat-schema: architecture and design reference
 
 This is the English working version of the design document the package was built from. Where the
 implementation deviates from the original intent, the deviation and its reason are stated.
@@ -93,8 +93,8 @@ The manifest is JSON rather than TOML because the standard library cannot write 
 ## 4. Package layout (`src/` layout)
 
 ```
-opendata-schema/
-├── src/opendata_schema/
+opdat-schema/
+├── src/opdat_schema/
 │   ├── py.typed
 │   ├── domain/        base, source, profile, structure, report, errors, ports
 │   ├── connectors/    http, wfs, overpass, tabular
@@ -151,13 +151,13 @@ class SemanticEnricher(Protocol):
 - **Errors**: `AdapterError` with `SourceUnavailableError`, `DiscoveryError`, `ProfilingError`,
   `UnsupportedCRSError`, `TruncatedResponseError`, `SchemaDriftError`.
 - **CI/CD**: GitHub Actions matrix for Python 3.11 to 3.13; release to PyPI through trusted
-  publishing (OIDC) on tags `opendata-schema-v*`; semantic versioning.
+  publishing (OIDC) on tags `opdat-schema-v*`; semantic versioning.
 
 ## 7. Integration into the reference application
 
 - The package contains **no** Berlin-specific code; the recorded Berlin responses in the test
   fixtures are named after the server software (GeoServer) and used only as representative samples.
-- The Micro-Location-Scorer depends on `opendata-schema[geo]` and keeps only declarative source
+- The Micro-Location-Scorer depends on `opdat-schema[geo]` and keeps only declarative source
   configurations (connectors with URLs, layers and tag rules, plus which columns to keep), its
   scoring logic, and the committed structure baselines in `data/baselines/`. Its pipeline runs
   `integrate` before every download and stops on breaking drift.

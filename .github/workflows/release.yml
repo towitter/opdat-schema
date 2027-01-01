@@ -1,8 +1,8 @@
 name: Release
 
 # Publishes to PyPI through trusted publishing (OIDC); no API token is stored anywhere.
-# One-time setup on PyPI: project "opendata-schema" -> Publishing -> GitHub: owner towitter,
-# repository opendata-schema, workflow release.yml, environment pypi. On GitHub: Settings ->
+# One-time setup on PyPI: project "opdat-schema" -> Publishing -> GitHub: owner towitter,
+# repository opdat-schema, workflow release.yml, environment pypi. On GitHub: Settings ->
 # Environments -> "pypi" (optionally with required reviewers).
 on:
   push:
