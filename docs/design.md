@@ -58,6 +58,9 @@ Responsible for protocols, retries, paging and sampling.
   through a shared key (statistics per area code + area polygons) and presents them as one source.
 - **GTFS departures**: resolves the trips of one service day from the calendar files and streams
   `stop_times.txt` once to count the departures per stop in a time window.
+- **Raster**: reads single-band GeoTIFFs (one file, or several aligned files in a zip) into the row
+  model: one point per cell that holds a value, one column per raster. A raster is then profiled,
+  drift-checked and consumed like a point dataset; resampling and reprojection are out of scope.
 
 Downloads are conditional: validators (ETag/Last-Modified) of the previous download are stored
 in a `.http.json` sidecar and a 304 keeps the files; `Retry-After` is honoured on 429/503.
@@ -104,7 +107,7 @@ opdat-schema/
 ├── src/opdat_schema/
 │   ├── py.typed
 │   ├── domain/        base, source, profile, structure, report, errors, ports
-│   ├── connectors/    http, wfs, overpass, tabular, join, gtfs
+│   ├── connectors/    http, wfs, overpass, tabular, join, gtfs, raster
 │   ├── core/          profiler, analyzer, drift, crs, spatial, timing
 │   ├── emitters/      json_schema, table_schema, manifest, pandera, pydantic_code
 │   ├── geo.py         [geo] extra: shapely statistics, GeoDataFrame reader

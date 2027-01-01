@@ -14,6 +14,7 @@ pip install "opdat-schema[cli]"            # pure-Python core: pydantic, httpx, 
 pip install "opdat-schema[geo,cli]"        # + shapely, pyproj, pyogrio, geopandas for geometry validity and GeoDataFrames
 pip install "opdat-schema[arrow]"          # + pyarrow for Parquet / GeoParquet files
 pip install "opdat-schema[xlsx]"           # + openpyxl for Excel workbooks
+pip install "opdat-schema[raster]"         # + tifffile, numpy for GeoTIFF rasters
 pip install "opdat-schema[pandera]"        # + pandera, to build the emitted DataFrameSchema as a live object
 ```
 
@@ -124,6 +125,7 @@ CRS identifiers are normalised first (`urn:ogc:def:crs:EPSG::25833`,
 | `TabularConnector(location, format=None, encoding=None, delimiter=None, member=None, decimal=None, point_columns=None, crs=None, sheet=None, header_row=1, na_values=(), rename=None)` | format, row count for local files | none | first N rows; delimiter sniffing, UTF-8/cp1252 fallback; Parquet and GeoParquet (WKB, PROJJSON CRS) with `[arrow]`; Excel with `[xlsx]` | copy or HTTP download |
 | `JoinedConnector(geometries, table, on=(feature_key, table_key), how="left")` | that of `geometries` | that of `geometries` | sample of the features with the table columns attached | both files side by side |
 | `GtfsDeparturesConnector(location, window=("07:00", "09:00"), weekday="tuesday", service_date=None)` | stop count for local feeds | fixed columns | stops with their departures (the timetable is read in full) | the feed zip; service day in `.meta.json` |
+| `RasterConnector(location, layers=None, crs=None, nodata=None)` | grid size and cell count for local files | none | cells spread evenly over the grid (a remote file is fetched whole) | the GeoTIFF or zip; grid in `.meta.json` |
 | `opdat_schema.testing.InMemoryConnector(rows, geometries=...)` | in memory | optional | rows | GeoJSON/JSON file |
 
 Data-portal files often come zipped, with decimal commas and with coordinates in two columns
@@ -173,6 +175,27 @@ The last stop of a trip is not counted (nothing departs from a terminus), times 
 service day (trips of the day before that run past midnight are not added) and `frequencies.txt`
 is not expanded. Sampling a remote feed fetches the whole zip, because the count needs the full
 timetable.
+
+Modelled surfaces such as air-pollutant concentrations come as GeoTIFF rasters, often several to a
+zip, one per quantity. `RasterConnector` (extra `[raster]`) turns them into rows: one point per
+cell that holds a value, with one column per raster.
+
+```python
+RasterConnector(
+    "https://gdi.berlin.de/data/ua_luftschadstoffbelastung_2025/atom/luftschadstoffbelastung_2025.zip",
+    layers={  # column name -> member of the zip; without it every .tif becomes a column named after its file
+        "no2": "2025_pollutant_grid_avg_no2.tif",
+        "pm2_5": "2025_pollutant_grid_avg_pm2_5.tif",
+    },
+)
+```
+
+The geometry is the cell centre in the CRS of the file (`crs=` when the file names none). A cell is
+left out where every raster holds its no-data value (the file's own tag, or `nodata=`) or NaN. The
+rasters of one archive must share the same grid. Not read: files with several bands and rotated
+grids. Uncompressed and deflate-compressed files work as installed; LZW or predictor compression
+additionally needs the `imagecodecs` package. The whole raster is held in memory, so this suits
+model grids of a city, not country-wide elevation tiles.
 
 All connectors take `http=HttpOptions(timeout, user_agent, retries)`; pass your own User-Agent,
 public APIs expect one. `opdat_schema.geo.read_frames(connector, path)` (extra `[geo]`) yields the

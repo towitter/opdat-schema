@@ -3,6 +3,19 @@
 All notable changes to `opdat-schema` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning.
 
+## [0.4.0] - 2027-01-01
+
+### Added
+- `RasterConnector(location, layers=, crs=, nodata=)` (extra `[raster]`: tifffile, numpy) reads a
+  GeoTIFF, or several aligned GeoTIFFs in a zip archive, as rows: one point per cell that holds a
+  value (the cell centre, in the CRS of the file) with one column per raster. No-data cells and
+  NaN are left out. Samples are spread evenly over the grid; the grid size, cell size and origin
+  are recorded in `.meta.json`; `opdat_schema.geo.read_frames` builds the GeoDataFrames straight
+  from the arrays. Limits: one band per file, north-up grids, all rasters of an archive on the
+  same grid; LZW or predictor compression additionally needs the `imagecodecs` package.
+- CLI: `--kind raster` (inferred for `.tif` and `.tiff` locations); `--crs` also sets the CRS of a
+  raster that names none.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

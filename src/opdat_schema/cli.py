@@ -11,6 +11,7 @@ from opdat_schema.connectors import (
     GtfsDeparturesConnector,
     HttpOptions,
     OverpassConnector,
+    RasterConnector,
     TabularConnector,
     TagRule,
     WfsConnector,
@@ -25,7 +26,7 @@ app = typer.Typer(help="Discover, profile, structure and drift-check open (geo)d
 Location = Annotated[str, typer.Argument(help="WFS endpoint, Overpass endpoint, file path or file URL")]
 LayerOption = Annotated[str | None, typer.Option("--layer", "-l", help="WFS feature type (namespace:name)")]
 KindOption = Annotated[
-    str | None, typer.Option("--kind", help="wfs | overpass | tabular | gtfs (inferred when omitted)")
+    str | None, typer.Option("--kind", help="wfs | overpass | tabular | gtfs | raster (inferred when omitted)")
 ]
 CategoryOption = Annotated[
     list[str] | None,
@@ -39,7 +40,9 @@ DecimalOption = Annotated[str | None, typer.Option("--decimal", help="decimal ma
 PointColumnsOption = Annotated[
     str | None, typer.Option("--point-columns", help="x,y (lon,lat) columns to turn into point geometries")
 ]
-CrsOption = Annotated[str | None, typer.Option("--crs", help="CRS of --point-columns (default OGC:CRS84)")]
+CrsOption = Annotated[
+    str | None, typer.Option("--crs", help="CRS of --point-columns (default OGC:CRS84), or of a raster that names none")
+]
 SheetOption = Annotated[str | None, typer.Option("--sheet", help="worksheet of an Excel file (default: the first)")]
 HeaderRowOption = Annotated[int, typer.Option("--header-row", help="1-based row holding the column names")]
 NaOption = Annotated[list[str] | None, typer.Option("--na", help="cell text that means no value; repeat for more")]
@@ -67,13 +70,21 @@ def build_connector(
 ) -> SourceConnector:
     http = HttpOptions(timeout=timeout, user_agent=user_agent) if user_agent else HttpOptions(timeout=timeout)
     resolved = kind or (
-        "overpass" if "overpass" in location.lower() else "tabular" if _looks_tabular(location, member) else "wfs"
+        "overpass"
+        if "overpass" in location.lower()
+        else "raster"
+        if location.split("?")[0].lower().endswith((".tif", ".tiff"))
+        else "tabular"
+        if _looks_tabular(location, member)
+        else "wfs"
     )
     if resolved == "wfs":
         return WfsConnector(location, layer, http=http)
     if resolved == "gtfs":
         start, _, end = window.partition("-")
         return GtfsDeparturesConnector(location, window=(start.strip(), end.strip()), weekday=weekday, http=http)
+    if resolved == "raster":
+        return RasterConnector(location, crs=crs, http=http)
     if resolved == "tabular":
         columns: tuple[str, str] | None = None
         if point_columns:

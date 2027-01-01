@@ -74,6 +74,7 @@ def read_frames(
     """Yield the downloaded data as GeoDataFrame chunks, whatever the connector's raw format."""
     from opdat_schema.connectors.join import JoinedConnector
     from opdat_schema.connectors.overpass import OverpassConnector
+    from opdat_schema.connectors.raster import RasterConnector
 
     if isinstance(connector, JoinedConnector):
         if not connector.raw_paths(path):
@@ -96,6 +97,19 @@ def read_frames(
                 crs=dataset.crs,
             )
             yield frame
+        return
+    if connector.raw_format == "geotiff":
+        if not isinstance(connector, RasterConnector):
+            raise TypeError("geotiff files need a RasterConnector to be read")
+        for raw in paths:
+            grid = connector.read_grid(raw)
+            for start in range(0, len(grid), chunk_size):
+                part = slice(start, start + chunk_size)
+                yield gpd.GeoDataFrame(
+                    {name: values[part] for name, values in grid.columns.items()},
+                    geometry=gpd.points_from_xy(grid.x[part], grid.y[part]),
+                    crs=grid.crs,
+                )
         return
     if connector.raw_format in {"csv", "json", "parquet", "xlsx", "gtfs"}:
         for raw in paths:

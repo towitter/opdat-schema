@@ -116,3 +116,20 @@ def test_integrate_gtfs_departures(tmp_path):
     structure = json.loads((tmp_path / "feed.structure.json").read_text(encoding="utf-8"))
     assert structure["geometry_family"] == "point" and structure["source"]["kind"] == "gtfs"
     assert {"departures", "departures_per_hour"} <= {f["name"] for f in structure["fields"]}
+
+
+def test_integrate_a_geotiff(tmp_path):
+    import pytest
+
+    np = pytest.importorskip("numpy")
+    tifffile = pytest.importorskip("tifffile")
+    tags = [(33550, "d", 3, (10.0, 10.0, 0.0), True), (33922, "d", 6, (0.0, 0.0, 0.0, 500.0, 900.0, 0.0), True)]
+    tifffile.imwrite(tmp_path / "heat.tif", np.array([[1.5, 2.5], [3.5, 4.5]]), extratags=tags)
+    result = runner.invoke(
+        app, ["integrate", str(tmp_path / "heat.tif"), "--crs", "EPSG:25833", "--out", str(tmp_path)]
+    )
+    assert result.exit_code == 0, result.output
+    structure = json.loads((tmp_path / "heat.structure.json").read_text(encoding="utf-8"))
+    assert structure["source"]["kind"] == "raster" and structure["crs"] == "EPSG:25833"
+    assert structure["geometry_family"] == "point" and structure["row_count_estimate"] == 4
+    assert [f["name"] for f in structure["fields"]] == ["heat", "geometry"]

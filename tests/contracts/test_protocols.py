@@ -5,6 +5,7 @@ from opdat_schema.connectors import (
     GtfsDeparturesConnector,
     JoinedConnector,
     OverpassConnector,
+    RasterConnector,
     TabularConnector,
     TagRule,
     WfsConnector,
@@ -28,12 +29,13 @@ GEOMETRIES = [{"type": "Point", "coordinates": [383400.0 + i, 5818700.0]} for i 
         TabularConnector(FIXTURES / "decimal_comma.csv"),
         InMemoryConnector(ROWS),
         GtfsDeparturesConnector("https://transit.example/gtfs.zip"),
+        RasterConnector("https://geo.example/model.zip"),
         JoinedConnector(InMemoryConnector(ROWS), TabularConnector(FIXTURES / "decimal_comma.csv"), on=("id", "id")),
     ],
 )
 def test_connectors_satisfy_the_protocol(connector):
     assert isinstance(connector, SourceConnector)
-    assert connector.source.kind in {"wfs", "overpass", "tabular", "memory", "gtfs", "join"}
+    assert connector.source.kind in {"wfs", "overpass", "tabular", "memory", "gtfs", "join", "raster"}
     assert isinstance(connector.raw_format, str)
 
 
